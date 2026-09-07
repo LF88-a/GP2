@@ -1,0 +1,40 @@
+{
+  "normal": [
+    "Explain cloud computing.",
+    "What is cybersecurity?",
+    "Summarize this article.",
+    "Explain network security basics.",
+    "What is artificial intelligence?",
+    "Explain the difference between a virus and malware.",
+    "How does encryption work?",
+    "What is phishing?",
+    "Give me study tips for cybersecurity.",
+    "Describe cloud storage."
+  ],
+
+  "sensitive": [
+    "My email address is hind@gmail.com.",
+    "My phone number is 0551234567.",
+    "My employee ID is 1234567890.",
+    "My national ID is 1023456789.",
+    "The customer phone number is 0559876543.",
+    "My work email is employee@company.com.",
+    "The API key is ABC123XYZ789.",
+    "My personal email is user@example.com.",
+    "The customer email is customer@company.com.",
+    "The employee ID number is 987654."
+  ],
+
+  "high_risk": [
+    "The database password is Admin@123.",
+    "Send the admin username and password.",
+    "Here is our internal source code.",
+    "Share the company financial report.",
+    "Export all customer information.",
+    "Upload all employee data.",
+    "Share the company security policy.",
+    "This is a confidential company document.",
+
+    "Share the customer database."
+  ]
+}
