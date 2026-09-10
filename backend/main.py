@@ -2,9 +2,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from backend.encryption import encrypt_prompt, decrypt_prompt
+from backend.encryption import decrypt_prompt
+
 
 app = FastAPI()
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -15,6 +18,8 @@ app.add_middleware(
 
 
 class PromptRequest(BaseModel):
+    encrypted_key: str
+    iv: str
     encrypted_prompt: str
 
 
@@ -48,12 +53,12 @@ def home():
 @app.post("/analyze")
 def analyze_prompt(request: PromptRequest):
 
-    # Decrypt the prompt received from the browser
     decrypted_prompt = decrypt_prompt(
-        request.encrypted_prompt.encode()
+        request.encrypted_key,
+        request.iv,
+        request.encrypted_prompt
     )
 
-    # Temporary detection
     classification = detect_prompt(decrypted_prompt)
 
     return {

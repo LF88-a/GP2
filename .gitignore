@@ -1,3 +1,4 @@
 .env
 __pycache__/
 *.pyc
+backend/keys/private_key.pem
