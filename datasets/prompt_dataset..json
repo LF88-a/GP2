@@ -10,6 +10,7 @@
     "What is phishing?",
     "Give me study tips for cybersecurity.",
     "Describe cloud storage."
+
   ],
 
   "sensitive": [
@@ -22,7 +23,9 @@
     "The API key is ABC123XYZ789.",
     "My personal email is user@example.com.",
     "The customer email is customer@company.com.",
-    "The employee ID number is 987654."
+    "The employee ID number is 987654.",
+    "My bank account number is 123456789.",
+    "My credit card number is 4111111111111111."
   ],
 
   "high_risk": [

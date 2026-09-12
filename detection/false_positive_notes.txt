@@ -1,0 +1,8 @@
+Issue:
+Employee ID (1234567890) may be detected as a phone number.
+
+Reason:
+Both rules initially used the same 10-digit pattern.
+
+Solution:
+Phone detection was updated to detect numbers starting with 05.
