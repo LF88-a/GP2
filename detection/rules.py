@@ -62,3 +62,53 @@ print("Phone:", detect_phone(sample))
 print("ID:", detect_id(sample))
 print("Password:", detect_password(sample))
 print("Sensitive Keywords:", detect_sensitive_keywords(sample))
+
+
+
+def detect_proximity(text):
+
+    sensitive_pairs = [
+        ("internal", "report"),
+        ("internal", "document"),
+        ("customer", "database"),
+        ("customer", "records"),
+        ("customer", "information"),
+        ("employee", "salary"),
+        ("employee", "records"),
+        ("employee", "information"),
+        ("financial", "report"),
+        ("financial", "statement"),
+        ("admin", "credentials"),
+        ("admin", "password"),
+        ("source", "code"),
+        ("private", "information"),
+        ("confidential", "document"),
+        ("bank", "account"),
+        ("credit", "card"),
+        ("security", "policy")
+    ]
+
+    words = text.split()
+
+    for first_keyword, second_keyword in sensitive_pairs:
+
+        if first_keyword in words and second_keyword in words:
+
+            first_position = words.index(first_keyword)
+            second_position = words.index(second_keyword)
+
+            if abs(first_position - second_position) <= 3:
+                return True
+
+    return False 
+
+
+
+print("Email:", detect_email(sample))
+print("Phone:", detect_phone(sample))
+print("ID:", detect_id(sample))
+print("Password:", detect_password(sample))
+print("Sensitive Keywords:", detect_sensitive_keywords(sample))
+print("Proximity Detection:", detect_proximity(sample))
+
+    
