@@ -6,6 +6,8 @@ console.log("Active site adapter:", adapter.name);
 
 let latestPrompt = "";
 
+let selectedFiles = [];
+
 
 // =====================================================
 // Backend
@@ -22,6 +24,14 @@ function getText(element) {
 
     if (!element) return "";
 
+    // Do NOT treat file inputs as prompts
+    if (
+        element instanceof HTMLInputElement &&
+        element.type === "file"
+    ) {
+        return "";
+    }
+
     return (
         element.value ||
         element.innerText ||
@@ -36,6 +46,14 @@ function getText(element) {
 // =====================================================
 
 function updatePrompt(element) {
+
+    // Ignore file inputs
+    if (
+        element instanceof HTMLInputElement &&
+        element.type === "file"
+    ) {
+        return;
+    }
 
     const text = getText(element);
 
@@ -53,7 +71,6 @@ async function encryptPromptForBackend(prompt) {
 
     try {
 
-        // encryptPrompt() موجودة في crypto.js
         const encryptedPayload =
             await encryptPrompt(prompt);
 
@@ -66,7 +83,7 @@ async function encryptPromptForBackend(prompt) {
     } catch (error) {
 
         console.error(
-            "Encryption failed:",
+            "Prompt encryption failed:",
             error
         );
 
@@ -76,10 +93,40 @@ async function encryptPromptForBackend(prompt) {
 
 
 // =====================================================
-// Send encrypted Prompt to Backend
+// Encrypt File
 // =====================================================
 
-async function sendToBackend(encryptedPayload) {
+async function encryptFileForBackend(file) {
+
+    try {
+
+        const encryptedPayload =
+            await encryptFile(file);
+
+        console.log(
+            "File encrypted successfully:",
+            file.name
+        );
+
+        return encryptedPayload;
+
+    } catch (error) {
+
+        console.error(
+            "File encryption failed:",
+            error
+        );
+
+        return null;
+    }
+}
+
+
+// =====================================================
+// Send Data to Backend
+// =====================================================
+
+async function sendToBackend(payload) {
 
     try {
 
@@ -92,9 +139,7 @@ async function sendToBackend(encryptedPayload) {
                     "Content-Type": "application/json"
                 },
 
-                body: JSON.stringify(
-                    encryptedPayload
-                )
+                body: JSON.stringify(payload)
             }
         );
 
@@ -107,10 +152,16 @@ async function sendToBackend(encryptedPayload) {
         }
 
 
-        const result = await response.json();
+        const result =
+            await response.json();
 
 
-        // Print classification only
+        console.log(
+            "Backend response:",
+            result
+        );
+
+
         console.log(
             "Classification:",
             result.classification
@@ -140,7 +191,18 @@ async function processPrompt(prompt) {
     if (!prompt) return;
 
 
-    // 1. Capture Prompt
+    // -------------------------------------------------
+    // Take a snapshot of selected files
+    // -------------------------------------------------
+
+    const filesToProcess =
+        [...selectedFiles];
+
+
+    // Clear immediately
+    // so the next prompt does not reuse old files.
+    selectedFiles = [];
+
 
     console.log(
         "Prompt captured:",
@@ -148,13 +210,23 @@ async function processPrompt(prompt) {
     );
 
 
-    // 2. Encrypt Prompt
+    console.log(
+        "Files attached to this prompt:",
+        filesToProcess.map(
+            file => file.name
+        )
+    );
 
-    const encryptedPayload =
+
+    // =================================================
+    // Encrypt Prompt
+    // =================================================
+
+    const encryptedPrompt =
         await encryptPromptForBackend(prompt);
 
 
-    if (!encryptedPayload) {
+    if (!encryptedPrompt) {
 
         console.warn(
             "Prompt was not sent because encryption failed."
@@ -164,27 +236,244 @@ async function processPrompt(prompt) {
     }
 
 
-    // 3. Send encrypted payload to Backend
+    // =================================================
+    // Prompt Only
+    // =================================================
 
-    const result =
-        await sendToBackend(
-            encryptedPayload
-        );
+    if (filesToProcess.length === 0) {
 
+        const payload = {
 
-    // 4. No blocking for now
+            type: "prompt",
 
-    if (result) {
+            encrypted_key:
+                encryptedPrompt.encrypted_key,
+
+            iv:
+                encryptedPrompt.iv,
+
+            encrypted_prompt:
+                encryptedPrompt.encrypted_prompt
+        };
+
 
         console.log(
-            "Prompt analysis completed."
+            "Sending Prompt Only"
         );
+
+
+        // -------------------------------------------------
+        // IMPORTANT:
+        // Do NOT wait for Backend response.
+        // Analysis runs in background.
+        // -------------------------------------------------
+
+        sendToBackend(payload)
+            .then(result => {
+
+                if (result) {
+
+                    console.log(
+                        "Prompt analysis completed.",
+                        result
+                    );
+                }
+
+            })
+            .catch(error => {
+
+                console.error(
+                    "Background prompt analysis failed:",
+                    error
+                );
+
+            });
+
+
+        return;
+    }
+
+
+    // =================================================
+    // Prompt + File
+    // =================================================
+
+    for (const file of filesToProcess) {
+
+        const encryptedFile =
+            await encryptFileForBackend(file);
+
+
+        if (!encryptedFile) {
+
+            console.warn(
+                "File was not sent because encryption failed:",
+                file.name
+            );
+
+            continue;
+        }
+
+
+        const payload = {
+
+            type: "prompt_with_file",
+
+            encrypted_key:
+                encryptedPrompt.encrypted_key,
+
+            iv:
+                encryptedPrompt.iv,
+
+            encrypted_prompt:
+                encryptedPrompt.encrypted_prompt,
+
+            file: {
+
+                filename:
+                    encryptedFile.filename,
+
+                mime_type:
+                    encryptedFile.mime_type,
+
+                size:
+                    encryptedFile.size,
+
+                encrypted_key:
+                    encryptedFile.encrypted_key,
+
+                iv:
+                    encryptedFile.iv,
+
+                encrypted_file:
+                    encryptedFile.encrypted_file
+            }
+        };
+
+
+        console.log(
+            "Sending Prompt + File:",
+            file.name
+        );
+
+
+        console.log(
+            "Payload type:",
+            payload.type
+        );
+
+
+        // -------------------------------------------------
+        // IMPORTANT:
+        // Do NOT wait for Backend response.
+        // Analysis runs in background.
+        // -------------------------------------------------
+
+        sendToBackend(payload)
+            .then(result => {
+
+                if (result) {
+
+                    console.log(
+                        "Prompt + File analysis completed.",
+                        result
+                    );
+                }
+
+            })
+            .catch(error => {
+
+                console.error(
+                    "Background prompt + file analysis failed:",
+                    error
+                );
+
+            });
     }
 }
 
 
 // =====================================================
-// Detect typing
+// Process File Only
+// =====================================================
+
+async function processFile(file) {
+
+    if (!file) return;
+
+
+    console.log(
+        "File captured:",
+        file.name
+    );
+
+
+    console.log(
+        "File type:",
+        file.type
+    );
+
+
+    console.log(
+        "File size:",
+        file.size
+    );
+
+
+    const encryptedFile =
+        await encryptFileForBackend(file);
+
+
+    if (!encryptedFile) {
+
+        console.warn(
+            "File was not sent because encryption failed."
+        );
+
+        return;
+    }
+
+
+    const payload = {
+
+        type: "file",
+
+        ...encryptedFile
+    };
+
+
+    console.log(
+        "Sending encrypted file to Backend:",
+        file.name
+    );
+
+
+    // Background analysis
+    sendToBackend(payload)
+        .then(result => {
+
+            if (result) {
+
+                console.log(
+                    "File analysis completed.",
+                    result
+                );
+            }
+
+        })
+        .catch(error => {
+
+            console.error(
+                "Background file analysis failed:",
+                error
+            );
+
+        });
+}
+
+
+// =====================================================
+// Detect Typing
 // =====================================================
 
 document.addEventListener(
@@ -218,8 +507,23 @@ document.addEventListener(
 
             if (text) {
 
-                processPrompt(text);
+                console.log(
+                    "Send detected. Starting background analysis..."
+                );
 
+
+                // IMPORTANT:
+                // Do NOT await this function.
+                // ChatGPT can continue sending the message.
+                processPrompt(text)
+                    .catch(error => {
+
+                        console.error(
+                            "Prompt processing failed:",
+                            error
+                        );
+
+                    });
             }
         }
 
@@ -229,20 +533,62 @@ document.addEventListener(
 
 
 // =====================================================
-// Detect mouse click / Send button
+// Detect File Selection
 // =====================================================
 
 document.addEventListener(
-    "click",
+    "change",
     function (event) {
 
-        const text = latestPrompt;
+        const target = event.target;
 
 
-        if (text) {
+        if (
+            target instanceof HTMLInputElement &&
+            target.type === "file"
+        ) {
 
-            processPrompt(text);
+            const files =
+                target.files;
 
+
+            if (!files || files.length === 0) {
+                return;
+            }
+
+
+            for (const file of files) {
+
+                console.log(
+                    "File selected:",
+                    file.name
+                );
+
+
+                console.log(
+                    "File type:",
+                    file.type
+                );
+
+
+                console.log(
+                    "File size:",
+                    file.size
+                );
+
+
+                // Save file.
+                // Do NOT send it yet.
+                selectedFiles.push(file);
+            }
+
+
+            console.log(
+                "Selected files:",
+                selectedFiles.map(
+                    file => file.name
+                )
+            );
         }
 
     },
@@ -251,26 +597,69 @@ document.addEventListener(
 
 
 // =====================================================
-// Detect form submission
+// Detect Drag & Drop Files
 // =====================================================
 
 document.addEventListener(
-    "submit",
-    function () {
+    "drop",
+    function (event) {
 
-        if (latestPrompt) {
+        const files =
+            event.dataTransfer?.files;
 
-            processPrompt(
-                latestPrompt
-            );
 
+        if (!files || files.length === 0) {
+            return;
         }
 
+
+        for (const file of files) {
+
+            console.log(
+                "Dropped file:",
+                file.name
+            );
+
+
+            console.log(
+                "File type:",
+                file.type
+            );
+
+
+            console.log(
+                "File size:",
+                file.size
+            );
+
+
+            // Save file.
+            // Do NOT send it yet.
+            selectedFiles.push(file);
+        }
+
+
+        console.log(
+            "Selected files:",
+            selectedFiles.map(
+                file => file.name
+            )
+        );
     },
     true
 );
+
+
+// =====================================================
+// IMPORTANT:
+// No "submit" listener here.
+//
+// We removed it because it could cause the same
+// prompt to be processed twice:
+// keydown + submit.
+// =====================================================
 
 
 console.log(
-    "Prompt capture is ready!"
+    "Prompt and File capture are ready!"
 );

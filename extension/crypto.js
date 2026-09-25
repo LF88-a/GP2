@@ -1,8 +1,9 @@
 // crypto.js
 // Hybrid Encryption: AES-GCM + RSA-OAEP
 
-// ضع هنا الـ Backend Public Key فقط.
-// لا تضع Private Key أو أي Secret Key داخل الـ Extension.
+// Backend Public Key فقط.
+// لا تضع Private Key داخل Extension.
+
 const BACKEND_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnZGh5Pf+2LnpUcA8rJ9I
 hfdSi10ba1kF2MG54oAWBFZ/gkKqP29MDpoHffVkdEGBU07HvIOebkYDAS0Vq7ip
@@ -14,8 +15,14 @@ iwIDAQAB
 -----END PUBLIC KEY-----`;
 
 
+// =====================================================
+// ArrayBuffer → Base64
+// =====================================================
+
 function arrayBufferToBase64(buffer) {
+
     const bytes = new Uint8Array(buffer);
+
     let binary = "";
 
     for (const byte of bytes) {
@@ -26,14 +33,22 @@ function arrayBufferToBase64(buffer) {
 }
 
 
+// =====================================================
+// PEM → ArrayBuffer
+// =====================================================
+
 function pemToArrayBuffer(pem) {
+
     const base64 = pem
         .replace("-----BEGIN PUBLIC KEY-----", "")
         .replace("-----END PUBLIC KEY-----", "")
         .replace(/\s/g, "");
 
     const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
+
+    const bytes = new Uint8Array(
+        binary.length
+    );
 
     for (let i = 0; i < binary.length; i++) {
         bytes[i] = binary.charCodeAt(i);
@@ -43,8 +58,16 @@ function pemToArrayBuffer(pem) {
 }
 
 
+// =====================================================
+// Import Backend Public Key
+// =====================================================
+
 async function importBackendPublicKey() {
-    const keyData = pemToArrayBuffer(BACKEND_PUBLIC_KEY);
+
+    const keyData =
+        pemToArrayBuffer(
+            BACKEND_PUBLIC_KEY
+        );
 
     return await crypto.subtle.importKey(
         "spki",
@@ -59,10 +82,13 @@ async function importBackendPublicKey() {
 }
 
 
-async function encryptPrompt(message) {
+// =====================================================
+// Generate AES Key
+// =====================================================
 
-    // 1. إنشاء AES key جديد وعشوائي لكل Prompt
-    const aesKey = await crypto.subtle.generateKey(
+async function generateAESKey() {
+
+    return await crypto.subtle.generateKey(
         {
             name: "AES-GCM",
             length: 256
@@ -70,58 +96,201 @@ async function encryptPrompt(message) {
         true,
         ["encrypt", "decrypt"]
     );
+}
 
 
-    // 2. إنشاء IV عشوائي جديد
-    const iv = crypto.getRandomValues(
-        new Uint8Array(12)
-    );
+// =====================================================
+// Encrypt Prompt
+// =====================================================
+
+async function encryptPrompt(message) {
+
+    const aesKey =
+        await generateAESKey();
 
 
-    // 3. تحويل الـ Prompt إلى Bytes
-    const messageBytes = new TextEncoder().encode(message);
+    // Random IV
+    const iv =
+        crypto.getRandomValues(
+            new Uint8Array(12)
+        );
 
 
-    // 4. تشفير الـ Prompt باستخدام AES-GCM
-    const encryptedPrompt = await crypto.subtle.encrypt(
-        {
-            name: "AES-GCM",
-            iv: iv
-        },
-        aesKey,
-        messageBytes
-    );
+    // Convert prompt to bytes
+    const messageBytes =
+        new TextEncoder().encode(message);
 
 
-    // 5. تصدير AES key
-    const rawAesKey = await crypto.subtle.exportKey(
-        "raw",
-        aesKey
-    );
+    // AES-GCM encryption
+    const encryptedPrompt =
+        await crypto.subtle.encrypt(
+            {
+                name: "AES-GCM",
+                iv: iv
+            },
+            aesKey,
+            messageBytes
+        );
 
 
-    // 6. استيراد Backend Public Key
-    const publicKey = await importBackendPublicKey();
+    // Export AES key
+    const rawAesKey =
+        await crypto.subtle.exportKey(
+            "raw",
+            aesKey
+        );
 
 
-    // 7. تشفير AES key باستخدام RSA-OAEP
-    const encryptedKey = await crypto.subtle.encrypt(
-        {
-            name: "RSA-OAEP"
-        },
-        publicKey,
-        rawAesKey
-    );
+    // Import RSA Public Key
+    const publicKey =
+        await importBackendPublicKey();
 
 
-    // 8. تجهيز الـ Payload
+    // Encrypt AES key using RSA-OAEP
+    const encryptedKey =
+        await crypto.subtle.encrypt(
+            {
+                name: "RSA-OAEP"
+            },
+            publicKey,
+            rawAesKey
+        );
+
+
     return {
-        encrypted_key: arrayBufferToBase64(encryptedKey),
-        iv: arrayBufferToBase64(iv),
-        encrypted_prompt: arrayBufferToBase64(encryptedPrompt)
+
+        encrypted_key:
+            arrayBufferToBase64(
+                encryptedKey
+            ),
+
+        iv:
+            arrayBufferToBase64(
+                iv
+            ),
+
+        encrypted_prompt:
+            arrayBufferToBase64(
+                encryptedPrompt
+            )
     };
 }
 
 
-console.log("Hybrid crypto module loaded!");
-console.log("AES-GCM + RSA-OAEP encryption ready!");
+// =====================================================
+// Encrypt File
+// =====================================================
+
+async function encryptFile(file) {
+
+    if (!file) {
+        throw new Error(
+            "No file provided."
+        );
+    }
+
+
+    // Read the COMPLETE file
+    const fileBuffer =
+        await file.arrayBuffer();
+
+
+    if (fileBuffer.byteLength === 0) {
+        throw new Error(
+            "The selected file is empty."
+        );
+    }
+
+
+    // Generate AES key
+    const aesKey =
+        await generateAESKey();
+
+
+    // Generate random IV
+    const iv =
+        crypto.getRandomValues(
+            new Uint8Array(12)
+        );
+
+
+    // Encrypt COMPLETE file
+    const encryptedFile =
+        await crypto.subtle.encrypt(
+            {
+                name: "AES-GCM",
+                iv: iv
+            },
+            aesKey,
+            fileBuffer
+        );
+
+
+    // Export AES key
+    const rawAesKey =
+        await crypto.subtle.exportKey(
+            "raw",
+            aesKey
+        );
+
+
+    // Import Backend Public Key
+    const publicKey =
+        await importBackendPublicKey();
+
+
+    // Encrypt AES key using RSA-OAEP
+    const encryptedKey =
+        await crypto.subtle.encrypt(
+            {
+                name: "RSA-OAEP"
+            },
+            publicKey,
+            rawAesKey
+        );
+
+
+    // File payload
+    return {
+
+        type: "file",
+
+        filename:
+            file.name,
+
+        mime_type:
+            file.type ||
+            "application/octet-stream",
+
+        size:
+            file.size,
+
+        encrypted_key:
+            arrayBufferToBase64(
+                encryptedKey
+            ),
+
+        iv:
+            arrayBufferToBase64(
+                iv
+            ),
+
+        encrypted_file:
+            arrayBufferToBase64(
+                encryptedFile
+            )
+    };
+}
+
+
+console.log(
+    "Hybrid crypto module loaded!"
+);
+
+console.log(
+    "AES-GCM + RSA-OAEP encryption ready!"
+);
+
+console.log(
+    "Prompt + File encryption ready!"
+);

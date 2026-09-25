@@ -1,4 +1,4 @@
-from rules import (
+from detection.rules import (
     detect_email,
     detect_phone,
     detect_id,
@@ -50,7 +50,9 @@ def analyze_prompt(text):
     detections = []
 
     for rule in RULES:
+
         if rule["detector"](text):
+
             detections.append({
                 "rule_id": rule["rule_id"],
                 "category": rule["category"],
@@ -60,6 +62,7 @@ def analyze_prompt(text):
             })
 
     if detections:
+
         return {
             "status": "Detected",
             "detections": detections
