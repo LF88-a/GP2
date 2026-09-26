@@ -7,6 +7,8 @@ from detection.rules import (
     detect_proximity
 )
 
+from detection.policy import get_policy
+
 
 RULES = [
     {
@@ -54,6 +56,14 @@ def analyze_prompt(text):
     for rule in RULES:
 
         if rule["detector"](text):
+
+            policy = get_policy(rule["rule_id"])
+
+            if policy is None:
+                continue
+
+            if policy["status"] != "Active":
+                continue
 
             detections.append({
                 "rule_id": rule["rule_id"],
