@@ -1,5 +1,6 @@
 console.log("Shadow Prompt Detector: Extension is active!");
-
+console.log("CONTENT SCRIPT RUNTIME:", typeof chrome.runtime);
+console.log("SEND MESSAGE:", typeof chrome.runtime.sendMessage);
 const adapter = chatgptAdapter;
 
 console.log("Active site adapter:", adapter.name);
@@ -133,12 +134,25 @@ async function sendToBackend(payload) {
         const response = await fetch(
             BACKEND_URL,
             {
-                method: "POST",
+                type: "ANALYZE_PROMPT",
+                payload: encryptedPayload
+            },
+            (response) => {
+                if (chrome.runtime.lastError) {
+                    reject(new Error(chrome.runtime.lastError.message));
+                    return;
+                }
 
-                headers: {
-                    "Content-Type": "application/json"
-                },
+                if (!response || !response.success) {
+                    reject(
+                        new Error(
+                            response?.error || "Backend request failed"
+                        )
+                    );
+                    return;
+                }
 
+<<<<<<< Updated upstream
                 body: JSON.stringify(payload)
             }
         );
@@ -179,6 +193,13 @@ async function sendToBackend(payload) {
 
         return null;
     }
+=======
+                console.log("Classification:", response.result.classification);
+                resolve(response.result);
+            }
+        );
+    });
+>>>>>>> Stashed changes
 }
 
 

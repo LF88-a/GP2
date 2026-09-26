@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Shadow Prompt Detector",
+  "version": "1.0",
+  "description": "Detects sensitive data in AI prompts.",
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*"
+  ]
+}
