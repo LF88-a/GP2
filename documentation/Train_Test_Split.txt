@@ -8,4 +8,7 @@ The dataset will be divided into:
 - 80% for training
 - 20% for testing
 
-This split will be used to evaluate the performance of the classification model on unseen data.
+Training data will be used for model training.
+Testing data will be used for model evaluation.
+
+This split helps evaluate the performance of the classification model on unseen data.

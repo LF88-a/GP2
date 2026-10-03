@@ -1,0 +1,19 @@
+Risk Classification Logic
+
+Low Risk:
+- General internal information.
+- Internal reports and documents.
+
+Medium Risk:
+- Personal information.
+- Email addresses.
+- Phone numbers.
+- Employee IDs.
+
+High Risk:
+- Passwords.
+- Customer database information.
+- Source code.
+- Admin credentials.
+- Bank accounts.
+- Credit card information.

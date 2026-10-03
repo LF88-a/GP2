@@ -39,27 +39,40 @@ X_train, X_test, y_train, y_test = train_test_split(
 print("Training Samples:", len(X_train))
 print("Testing Samples:", len(X_test))
 
-from sklearn.feature_extraction.text import TfidfVectorizer
+
 from sklearn.svm import SVC
+from behavioral_features import (
+    extract_behavioral_features,
+    handle_missing_features
+)
 
-# Convert text to numerical features
+# Convert prompts to behavioral features
 
-vectorizer = TfidfVectorizer()
+X_train_features = []
 
-X_train_vectorized = vectorizer.fit_transform(X_train)
-X_test_vectorized = vectorizer.transform(X_test)
+for text in X_train:
+    features = extract_behavioral_features(text)
+    features = handle_missing_features(features)
+    X_train_features.append(features)
+
+X_test_features = []
+
+for text in X_test:
+    features = extract_behavioral_features(text)
+    features = handle_missing_features(features)
+    X_test_features.append(features)
 
 # Train SVM Model
 
-model = SVC()
+model = SVC(kernel="linear")
 
-model.fit(X_train_vectorized, y_train)
+model.fit(X_train_features, y_train)
 
 print("Model Training Completed Successfully")
 
 # Predictions
 
-predictions = model.predict(X_test_vectorized)
+predictions = model.predict(X_test_features)
 
 print("Predictions:", predictions)
 

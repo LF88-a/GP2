@@ -1,0 +1,17 @@
+Risk Classification Test Results
+
+Low Risk Test
+Input: My email is test@gmail.com
+Result: Low Risk
+
+Medium Risk Test
+Input: My email is test@gmail.com and my ID is 1234567890
+Result: Medium Risk
+
+High Risk Test
+Input: The customer database and admin password are attached.
+Result: High Risk
+
+Risk Threshold Test
+Input: Multiple sensitive indicators detected.
+Result: Threshold condition triggered successfully.
