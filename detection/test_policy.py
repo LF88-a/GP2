@@ -1,7 +1,28 @@
-from policy import POLICY_RULES
+from detection.policy import load_policies, get_policy, apply_policy
 
 
-print("=== Policy Schema ===")
+def test_load_policies():
+    policies = load_policies()
 
-for rule in POLICY_RULES:
-    print(rule)
+    assert isinstance(policies, list)
+    assert len(policies) > 0
+
+
+def test_get_policy():
+    policy = get_policy("R001")
+
+    assert policy is not None
+    assert policy["rule_id"] == "R001"
+
+
+def test_apply_active_policy():
+    result = apply_policy("R001", "Contact me at test@example.com")
+
+    assert result is not None
+    assert result["rule_id"] == "R001"
+
+
+def test_apply_policy_normal_text():
+    result = apply_policy("R001", "Hello, how are you?")
+
+    assert result is None

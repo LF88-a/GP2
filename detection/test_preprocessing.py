@@ -1,5 +1,5 @@
 import pytest
-from preprocessing import normalize_text, tokenize_text
+from detection.preprocessing import normalize_text, tokenize_text
 
 
 def test_normalize_text():
