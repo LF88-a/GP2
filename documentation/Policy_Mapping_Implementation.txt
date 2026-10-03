@@ -1,0 +1,114 @@
+Policy Mapping & Actions — Week 6
+Muhr: Policy Mapping & Actions
+
+1. Objective
+
+The goal of this task is to connect the detected risk level with the appropriate organizational policy action.
+
+The implemented mapping is:
+
+* Low Risk → Allow
+* Medium Risk → Warn
+* High Risk → Block
+
+The risk classification logic is based on the Risk Classification Logic provided by Person 2.
+
+2. Risk Classification Logic
+
+The risk level is based on:
+
+* Type of detected information.
+* Number of detected sensitive indicators.
+* Overall prompt context.
+
+Risk levels:
+
+* Low Risk: No sensitive indicators detected.
+* Medium Risk: A limited amount of sensitive information is detected.
+* High Risk: Multiple sensitive indicators are detected or highly sensitive information is detected.
+
+3. Policy Mapping Implementation
+
+A separate policy action configuration file was created:
+
+detection/policy_actions.json
+
+The file defines the action for each risk level:
+
+* Low → Allow
+* Medium → Warn
+* High → Block
+
+The mapping logic was implemented in:
+
+detection/policy_mapping.py
+
+The main functions are:
+
+* load_policy_actions()
+* map_risk_to_action()
+* get_policy_action()
+
+The implementation also checks that the risk level is valid before returning the corresponding action.
+
+4. Testing
+
+The following test files were created:
+
+* detection/test_policy_mapping.py
+* detection/test_policy_actions.py
+* detection/test_risk_policy_mapping.py
+
+The tests verify:
+
+* Low Risk maps to Allow.
+* Medium Risk maps to Warn.
+* High Risk maps to Block.
+* Invalid risk levels are rejected.
+* The policy actions are correctly defined.
+* The risk conditions from the provided test cases map to the expected policy actions.
+
+5. Integration Verification
+
+The existing Week 4 policy tests were also executed to make sure the new policy mapping did not affect the existing policy functionality.
+
+The following test files were included:
+
+* detection/test_policy.py
+* detection/test_policy_integration.py
+* detection/test_policy_mapping.py
+* detection/test_policy_actions.py
+* detection/test_risk_policy_mapping.py
+
+Test Result:
+
+21 passed
+
+All selected policy and policy-mapping tests passed successfully. In pytest, a passed test is reported as a successful test outcome. (Pytest)
+
+6. Policy Mapping Results
+
+Test cases were mapped as follows:
+
+* No sensitive indicators → Low Risk → Allow
+* Email detected → Medium Risk → Warn
+* Email and Phone detected → High Risk → Block
+* Sensitive Keyword and Proximity detected → High Risk → Block
+
+7. Scope
+
+This implementation focuses on risk-to-policy action mapping.
+
+Sanitization and Mask actions are not implemented in this task because sanitization and fallback handling are assigned to Person 4.
+
+8. Conclusion
+
+The Policy Mapping & Actions task was implemented and tested successfully.
+
+The system can map the three risk levels to the corresponding organizational actions:
+
+Low → Allow
+Medium → Warn
+High → Block
+
+The implemented tests passed successfully with 21 passed tests.

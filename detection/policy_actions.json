@@ -1,0 +1,11 @@
+{
+    "Low": {
+        "action": "Allow"
+    },
+    "Medium": {
+        "action": "Warn"
+    },
+    "High": {
+        "action": "Block"
+    }
+}
