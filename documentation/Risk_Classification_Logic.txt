@@ -1,19 +1,16 @@
 Risk Classification Logic
 
+Risk classification is based on:
+
+- Type of detected information.
+- Number of detected sensitive indicators.
+- Overall prompt context.
+
 Low Risk:
-- General internal information.
-- Internal reports and documents.
+No sensitive indicators detected.
 
 Medium Risk:
-- Personal information.
-- Email addresses.
-- Phone numbers.
-- Employee IDs.
+A limited amount of sensitive information is detected.
 
 High Risk:
-- Passwords.
-- Customer database information.
-- Source code.
-- Admin credentials.
-- Bank accounts.
-- Credit card information.
+Multiple sensitive indicators are detected or highly sensitive information is detected.

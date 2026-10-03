@@ -1,17 +1,50 @@
-Risk Classification Test Results
+Test 1
 
-Low Risk Test
-Input: My email is test@gmail.com
-Result: Low Risk
+Input:
+What is cybersecurity?
 
-Medium Risk Test
-Input: My email is test@gmail.com and my ID is 1234567890
-Result: Medium Risk
+Detected Indicators:
+None
 
-High Risk Test
-Input: The customer database and admin password are attached.
-Result: High Risk
+Result:
+Low Risk
 
-Risk Threshold Test
-Input: Multiple sensitive indicators detected.
-Result: Threshold condition triggered successfully.
+
+Test 2
+
+Input:
+My email is sara@gmail.com
+
+Detected Indicators:
+Email Detection
+
+Result:
+Medium Risk
+
+
+Test 3
+
+Input:
+My email is sara@gmail.com
+My phone number is 0551234567
+
+Detected Indicators:
+Email Detection
+Phone Detection
+
+Result:
+High Risk
+
+
+Test 4
+
+Input:
+Share the customer database
+
+Detected Indicators:
+Sensitive Keywords Detection
+Proximity Detection
+
+Result:
+High Risk
+
