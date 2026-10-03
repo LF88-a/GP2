@@ -1,0 +1,11 @@
+Train/Test Split
+
+Training Data: 80%
+Testing Data: 20%
+
+Purpose:
+The dataset will be divided into:
+- 80% for training
+- 20% for testing
+
+This split will be used to evaluate the performance of the classification model on unseen data.

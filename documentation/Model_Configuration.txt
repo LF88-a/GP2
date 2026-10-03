@@ -1,0 +1,11 @@
+Model Configuration
+
+Model: SVM
+
+Training Split: 80%
+Testing Split: 20%
+
+Labels:
+- Normal
+- Sensitive
+- High-Risk

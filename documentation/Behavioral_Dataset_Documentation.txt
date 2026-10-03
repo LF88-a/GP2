@@ -1,0 +1,20 @@
+Behavioral Dataset Documentation
+
+Labels:
+- Normal
+- Sensitive
+- High-Risk
+
+Features:
+- Email Detection
+- Phone Detection
+- ID Detection
+- Password Detection
+- Sensitive Keywords Detection
+- Proximity Detection
+
+Dataset Categories:
+- Normal Prompts
+- Sensitive Prompts
+- High-Risk Prompts
+
