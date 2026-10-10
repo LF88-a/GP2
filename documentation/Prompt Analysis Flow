@@ -1,31 +1,14 @@
-Feature Engineering Pipeline
+Dataset Collection
+↓
+Preprocessing
+↓
+Feature Extraction
+↓
+Train/Test Split
+↓
+SVM Classification
+↓
+Sensitive / Not Sensitive
+↓
+Evaluation
 
-Step 1:
-Input Prompt
-
-Step 2:
-Normalization
-
-Step 3:
-Tokenization
-
-Step 4:
-Email Detection
-
-Step 5:
-Phone Detection
-
-Step 6:
-ID Detection
-
-Step 7:
-Password Detection
-
-Step 8:
-Sensitive Keywords Detection
-
-Step 9:
-Proximity Detection
-
-Step 10:
-Output Features

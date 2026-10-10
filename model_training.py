@@ -1,109 +1,44 @@
-import json
+import pandas as pd
 from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score, classification_report
 
-# Read dataset
+# قراءة الداتا
+data = pd.read_csv("dataset_final.csv")
 
-with open("datasets/prompt_dataset.json", "r") as file:
-    data = json.load(file)
+# النصوص
+X = data["text"]
 
-texts = []
-labels = []
+# الليبل
+y = data["label"]
 
-# Normal prompts
+# تحويل النصوص إلى Features
+vectorizer = TfidfVectorizer()
 
-for prompt in data["normal"]:
-    texts.append(prompt)
-    labels.append("Normal")
+X_features = vectorizer.fit_transform(X)
 
-# Sensitive prompts
-
-for prompt in data["sensitive"]:
-    texts.append(prompt)
-    labels.append("Sensitive")
-
-# High-Risk prompts
-
-for prompt in data["high_risk"]:
-    texts.append(prompt)
-    labels.append("High-Risk")
-
-# Train/Test Split
-
+# تقسيم البيانات
 X_train, X_test, y_train, y_test = train_test_split(
-    texts,
-    labels,
+    X_features,
+    y,
     test_size=0.2,
     random_state=42
 )
 
-print("Training Samples:", len(X_train))
-print("Testing Samples:", len(X_test))
-
-
-from sklearn.svm import SVC
-from behavioral_features import (
-    extract_behavioral_features,
-    handle_missing_features
-)
-
-# Convert prompts to behavioral features
-
-X_train_features = []
-
-for text in X_train:
-    features = extract_behavioral_features(text)
-    features = handle_missing_features(features)
-    X_train_features.append(features)
-
-X_test_features = []
-
-for text in X_test:
-    features = extract_behavioral_features(text)
-    features = handle_missing_features(features)
-    X_test_features.append(features)
-
-# Train SVM Model
-
+# إنشاء نموذج SVM
 model = SVC(kernel="linear")
 
-model.fit(X_train_features, y_train)
+# التدريب
+model.fit(X_train, y_train)
 
-print("Model Training Completed Successfully")
+# التنبؤ
+y_pred = model.predict(X_test)
 
-# Predictions
+# التقييم
+print("Accuracy:", accuracy_score(y_test, y_pred))
 
-predictions = model.predict(X_test_features)
+print("\nClassification Report:")
+print(classification_report(y_test, y_pred))
 
-print("Predictions:", predictions)
-
-
-from sklearn.metrics import accuracy_score
-from sklearn.metrics import precision_score
-from sklearn.metrics import recall_score
-from sklearn.metrics import f1_score
-
-accuracy = accuracy_score(y_test, predictions)
-
-precision = precision_score(
-    y_test,
-    predictions,
-    average="weighted"
-)
-
-recall = recall_score(
-    y_test,
-    predictions,
-    average="weighted"
-)
-
-f1 = f1_score(
-    y_test,
-    predictions,
-    average="weighted"
-)
-
-print("Accuracy:", accuracy)
-print("Precision:", precision)
-print("Recall:", recall)
-print("F1-Score:", f1)
 
