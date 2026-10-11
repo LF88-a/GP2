@@ -1,48 +1,54 @@
-RISK_LEVELS = {
-    "Normal": 0,
-    "Sensitive": 1,
-    "High-Risk": 2
-}
-
 
 def normalize_rule_result(rule_result):
     """
-    Convert Rule-Based output to a standardized risk level.
+    Convert Rule-Based output to Sensitive / Not Sensitive.
     """
+    if not isinstance(rule_result, dict):
+        raise ValueError("Invalid rule-based result")
 
-    if rule_result["status"] == "Detected":
+    status = rule_result.get("status")
+
+    if status == "Detected":
         return "Sensitive"
 
-    return "Normal"
+    if status in ["Not Detected", "Not_Detected"]:
+        return "Not Sensitive"
+
+    raise ValueError("Invalid rule-based status")
 
 
-def normalize_behavioral_result(behavioral_result):
+def normalize_svm_result(svm_result):
     """
-    Convert Behavioral output to a standardized risk level.
+    Normalize the SVM prediction to binary labels.
     """
+    if svm_result == "Sensitive":
+        return "Sensitive"
 
-    if behavioral_result in ["Normal", "Sensitive", "High-Risk"]:
-        return behavioral_result
+    if svm_result == "Not Sensitive":
+        return "Not Sensitive"
 
-    raise ValueError("Invalid behavioral result")
+    raise ValueError("Invalid SVM result")
 
 
-def combine_detection_results(rule_result, behavioral_result):
+def combine_detection_results(rule_result, svm_result):
     """
-    Combine Rule-Based and Behavioral detection results.
-    The highest risk level is selected.
+    Combine Rule-Based and SVM results.
+    If either detector identifies sensitive data,
+    the final classification is Sensitive.
     """
+    rule_normalized = normalize_rule_result(rule_result)
+    svm_normalized = normalize_svm_result(svm_result)
 
-    rule_risk = normalize_rule_result(rule_result)
-    behavioral_risk = normalize_behavioral_result(behavioral_result)
-
-    if RISK_LEVELS[rule_risk] >= RISK_LEVELS[behavioral_risk]:
-        final_risk = rule_risk
+    if (
+        rule_normalized == "Sensitive"
+        or svm_normalized == "Sensitive"
+    ):
+        final_classification = "Sensitive"
     else:
-        final_risk = behavioral_risk
+        final_classification = "Not Sensitive"
 
     return {
-        "rule_based": rule_risk,
-        "behavioral": behavioral_risk,
-        "final_risk": final_risk
+        "rule_based": rule_normalized,
+        "svm": svm_normalized,
+        "final_classification": final_classification
     }

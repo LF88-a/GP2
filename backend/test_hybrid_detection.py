@@ -1,109 +1,90 @@
-from hybrid_detection import combine_detection_results
+
+from backend.hybrid_detection import combine_detection_results
 
 
-def test_both_normal():
+def test_both_not_sensitive():
     rule_result = {
-        "status": "Normal",
+        "status": "Not Detected",
         "detections": []
     }
 
-    behavioral_result = "Normal"
-
     result = combine_detection_results(
         rule_result,
-        behavioral_result
+        "Not Sensitive"
     )
 
-    assert result["final_risk"] == "Normal"
+    assert result["final_classification"] == "Not Sensitive"
+    print("PASS: Both Not Sensitive")
 
-    print("PASS: Both Normal")
 
-
-def test_rule_detected_only():
+def test_rule_based_sensitive_only():
     rule_result = {
         "status": "Detected",
-        "detections": [
-            {
-                "rule_id": "R001",
-                "category": "Email",
-                "status": "Detected"
-            }
-        ]
+        "detections": [{"category": "Email"}]
     }
-
-    behavioral_result = "Normal"
 
     result = combine_detection_results(
         rule_result,
-        behavioral_result
+        "Not Sensitive"
     )
 
-    assert result["final_risk"] == "Sensitive"
+    assert result["final_classification"] == "Sensitive"
+    print("PASS: Rule-Based Sensitive Only")
 
-    print("PASS: Rule-Based Detection Only")
 
-
-def test_behavioral_sensitive_only():
+def test_svm_sensitive_only():
     rule_result = {
-        "status": "Normal",
+        "status": "Not Detected",
         "detections": []
     }
 
-    behavioral_result = "Sensitive"
-
     result = combine_detection_results(
         rule_result,
-        behavioral_result
+        "Sensitive"
     )
 
-    assert result["final_risk"] == "Sensitive"
+    assert result["final_classification"] == "Sensitive"
+    print("PASS: SVM Sensitive Only")
 
-    print("PASS: Behavioral Detection Only")
 
-
-def test_both_high_risk():
+def test_both_sensitive():
     rule_result = {
         "status": "Detected",
         "detections": []
     }
 
-    behavioral_result = "High-Risk"
-
     result = combine_detection_results(
         rule_result,
-        behavioral_result
+        "Sensitive"
     )
 
-    assert result["final_risk"] == "High-Risk"
-
-    print("PASS: Combined High-Risk")
+    assert result["final_classification"] == "Sensitive"
+    print("PASS: Both Sensitive")
 
 
 def test_conflicting_results():
     rule_result = {
-        "status": "Normal",
+        "status": "Not Detected",
         "detections": []
     }
 
-    behavioral_result = "High-Risk"
-
     result = combine_detection_results(
         rule_result,
-        behavioral_result
+        "Sensitive"
     )
 
-    assert result["rule_based"] == "Normal"
-    assert result["behavioral"] == "High-Risk"
-    assert result["final_risk"] == "High-Risk"
+    assert result["rule_based"] == "Not Sensitive"
+    assert result["svm"] == "Sensitive"
+    assert result["final_classification"] == "Sensitive"
 
     print("PASS: Conflicting Results")
 
 
 if __name__ == "__main__":
-    test_both_normal()
-    test_rule_detected_only()
-    test_behavioral_sensitive_only()
-    test_both_high_risk()
+    test_both_not_sensitive()
+    test_rule_based_sensitive_only()
+    test_svm_sensitive_only()
+    test_both_sensitive()
     test_conflicting_results()
 
     print("\nAll hybrid detection tests passed!")
