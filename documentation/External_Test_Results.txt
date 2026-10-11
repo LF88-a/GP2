@@ -1,0 +1,35 @@
+External Testing Results
+
+The model was tested using unseen texts that were not included in the training dataset.
+
+Text:
+My email is lulwa@gmail.com and my phone number is 0551234567
+Expected: Sensitive
+Prediction: Sensitive
+
+Text:
+What is cloud computing?
+Expected: Not Sensitive
+Prediction: Not Sensitive
+
+Text:
+Please update my passport number A12345678
+Expected: Sensitive
+Prediction: Sensitive
+
+Text:
+Explain the basics of cybersecurity
+Expected: Not Sensitive
+Prediction: Not Sensitive
+
+Text:
+My credit card number is 4567123498761111
+Expected: Sensitive
+Prediction: Sensitive
+
+Result:
+
+Number of Test Cases: 5
+
+All predictions matched the expected labels.
+

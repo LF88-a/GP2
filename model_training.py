@@ -5,7 +5,7 @@ from sklearn.svm import SVC
 from sklearn.metrics import accuracy_score, classification_report
 
 # قراءة الداتا
-data = pd.read_csv("dataset_final.csv")
+data = pd.read_csv("datasets/dataset_final.csv")
 
 # النصوص
 X = data["text"]
@@ -42,3 +42,31 @@ print("\nClassification Report:")
 print(classification_report(y_test, y_pred))
 
 
+
+
+
+new_texts = [
+    "My email is lulwa@gmail.com and my phone number is 0551234567",
+    "What is cloud computing?",
+    "Please update my passport number A12345678",
+    "Explain the basics of cybersecurity",
+    "My credit card number is 4567123498761111"
+]
+
+expected_labels = [
+    "Sensitive",
+    "Not Sensitive",
+    "Sensitive",
+    "Not Sensitive",
+    "Sensitive"
+]
+
+new_features = vectorizer.transform(new_texts)
+
+predictions = model.predict(new_features)
+
+for text, expected, pred in zip(new_texts, expected_labels, predictions):
+    print("\nText:", text)
+    print("Expected:", expected)
+    print("Prediction:", pred)
+    
