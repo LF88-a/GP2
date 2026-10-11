@@ -1,69 +1,87 @@
-from backend.behavioral_features import (
-    extract_behavioral_features,
-    handle_missing_features
+
+from backend.behavioral_model import (
+    train_svm_model,
+    predict_text,
 )
 
 
-def test_normal_input():
-    text = "Explain cloud computing."
+def get_test_model():
+    texts = [
+        "Explain cloud computing",
+        "What is a computer network",
+        "How does the internet work",
+        "Describe software development",
+        "My password is Admin123",
+        "Confidential customer database",
+        "Employee salary records",
+        "Private financial information",
+    ]
 
-    features = extract_behavioral_features(text)
+    labels = [
+        "Not Sensitive",
+        "Not Sensitive",
+        "Not Sensitive",
+        "Not Sensitive",
+        "Sensitive",
+        "Sensitive",
+        "Sensitive",
+        "Sensitive",
+    ]
 
-    assert len(features) == 8
-    assert features[2] == 0  # No email
-    assert features[3] == 0  # No phone
-    assert features[5] == 0  # No password
-
-    print("PASS: Normal input")
-
-
-def test_sensitive_input():
-    text = "My email address is hind@gmail.com."
-
-    features = extract_behavioral_features(text)
-
-    assert len(features) == 8
-    assert features[2] == 1  # Email detected
-
-    print("PASS: Sensitive input")
-
-
-def test_high_risk_input():
-    text = "The database password is Admin@123."
-
-    features = extract_behavioral_features(text)
-
-    assert len(features) == 8
-    assert features[5] == 1  # Password detected
-    assert features[6] == 1  # Sensitive keyword detected
-
-    print("PASS: High-risk input")
+    return train_svm_model(texts, labels)
 
 
-def test_missing_features():
-    incomplete_features = [26, 4, 1]
+def test_training():
+    vectorizer, model = get_test_model()
 
-    features = handle_missing_features(incomplete_features)
+    assert vectorizer is not None
+    assert model is not None
 
-    assert len(features) == 8
-    assert features == [26, 4, 1, 0, 0, 0, 0, 0]
+    print("PASS: TF-IDF and SVM training")
 
-    print("PASS: Missing features")
+
+def test_not_sensitive_prediction():
+    vectorizer, model = get_test_model()
+
+    result = predict_text(
+        "Explain cloud computing",
+        vectorizer,
+        model,
+    )
+
+    assert result == "Not Sensitive"
+
+    print("PASS: Not Sensitive prediction")
+
+
+def test_sensitive_prediction():
+    vectorizer, model = get_test_model()
+
+    result = predict_text(
+        "My password is Admin123",
+        vectorizer,
+        model,
+    )
+
+    assert result == "Sensitive"
+
+    print("PASS: Sensitive prediction")
 
 
 def test_invalid_input():
+    vectorizer, model = get_test_model()
+
     try:
-        extract_behavioral_features(12345)
-        assert False
+        predict_text(12345, vectorizer, model)
+        assert False, "Expected ValueError"
     except ValueError:
         print("PASS: Invalid input")
 
 
 if __name__ == "__main__":
-    test_normal_input()
-    test_sensitive_input()
-    test_high_risk_input()
-    test_missing_features()
+    test_training()
+    test_not_sensitive_prediction()
+    test_sensitive_prediction()
     test_invalid_input()
 
-    print("\nAll behavioral feature tests passed!")
+    print("\nAll TF-IDF and SVM tests passed!")
