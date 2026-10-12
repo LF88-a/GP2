@@ -128,14 +128,11 @@ async function encryptFileForBackend(file) {
 // =====================================================
 
 async function sendToBackend(payload) {
-
-    try {
-
-        const response = await fetch(
-            BACKEND_URL,
+    return new Promise((resolve, reject) => {
+        chrome.runtime.sendMessage(
             {
                 type: "ANALYZE_PROMPT",
-                payload: encryptedPayload
+                payload: payload
             },
             (response) => {
                 if (chrome.runtime.lastError) {
@@ -152,54 +149,11 @@ async function sendToBackend(payload) {
                     return;
                 }
 
-<<<<<<< Updated upstream
-                body: JSON.stringify(payload)
-            }
-        );
-
-
-        if (!response.ok) {
-
-            throw new Error(
-                `Backend returned HTTP ${response.status}`
-            );
-        }
-
-
-        const result =
-            await response.json();
-
-
-        console.log(
-            "Backend response:",
-            result
-        );
-
-
-        console.log(
-            "Classification:",
-            result.classification
-        );
-
-
-        return result;
-
-    } catch (error) {
-
-        console.error(
-            "Backend request failed:",
-            error
-        );
-
-        return null;
-    }
-=======
-                console.log("Classification:", response.result.classification);
+                console.log("Backend result:", response.result);
                 resolve(response.result);
             }
         );
     });
->>>>>>> Stashed changes
 }
 
 
@@ -512,45 +466,188 @@ document.addEventListener(
 // Detect Enter / Send
 // =====================================================
 
+
+ // =====================================================
+ // Detect Enter / Send
+ // =====================================================
+
+let promptAnalysisInProgress = false;
+let sanitizedPromptReady = false;
+
+async function analyzeAndSanitize(input) {
+    if (promptAnalysisInProgress) return;
+
+    const text = (
+        input.value ??
+        input.innerText ??
+        input.textContent ??
+        ""
+    ).trim();
+
+    if (!text) return;
+
+    promptAnalysisInProgress = true;
+
+    try {
+        const encryptedPrompt =
+            await encryptPromptForBackend(text);
+
+        if (!encryptedPrompt) {
+            console.error("Prompt blocked: encryption failed.");
+            return;
+        }
+
+        const result = await sendToBackend({
+            type: "prompt",
+            encrypted_key: encryptedPrompt.encrypted_key,
+            iv: encryptedPrompt.iv,
+            encrypted_prompt: encryptedPrompt.encrypted_prompt
+        });
+
+        const sanitized =
+            result?.sanitized_prompt ??
+            result?.detection?.sanitized_prompt;
+
+        if (typeof sanitized !== "string") {
+            console.error("Prompt blocked: no sanitized result.");
+            return;
+        }
+
+        if (input instanceof HTMLTextAreaElement) {
+            const setter = Object.getOwnPropertyDescriptor(
+                HTMLTextAreaElement.prototype,
+                "value"
+            )?.set;
+
+            if (!setter) {
+                console.error("Could not update prompt input.");
+                return;
+            }
+
+            setter.call(input, sanitized);
+        } else if (input instanceof HTMLInputElement) {
+            const setter = Object.getOwnPropertyDescriptor(
+                HTMLInputElement.prototype,
+                "value"
+            )?.set;
+
+            if (!setter) {
+                console.error("Could not update prompt input.");
+                return;
+            }
+
+            setter.call(input, sanitized);
+        } else {
+            input.replaceChildren(
+                document.createTextNode(sanitized)
+            );
+        }
+
+        input.dispatchEvent(
+            new Event("input", { bubbles: true })
+        );
+
+        latestPrompt = sanitized;
+        sanitizedPromptReady = true;
+
+        console.log(
+            "Sanitized prompt ready. Review it before sending."
+        );
+    } catch (error) {
+        console.error("Prompt blocked: analysis failed.", error);
+    } finally {
+        promptAnalysisInProgress = false;
+    }
+}
+
+
+// Intercept Enter and prepare sanitized text first.
 document.addEventListener(
     "keydown",
     function (event) {
-
         if (
-            event.key === "Enter" &&
-            !event.shiftKey
+            event.key !== "Enter" ||
+            event.shiftKey ||
+            event.isComposing
         ) {
-
-            const text =
-                getText(event.target) ||
-                latestPrompt;
-
-
-            if (text) {
-
-                console.log(
-                    "Send detected. Starting background analysis..."
-                );
-
-
-                // IMPORTANT:
-                // Do NOT await this function.
-                // ChatGPT can continue sending the message.
-                processPrompt(text)
-                    .catch(error => {
-
-                        console.error(
-                            "Prompt processing failed:",
-                            error
-                        );
-
-                    });
-            }
+            return;
         }
 
+        const input = event.target.closest(
+            'textarea, [contenteditable="true"]'
+        );
+
+        if (!input) return;
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (selectedFiles.length > 0) {
+            console.warn(
+                "Prompt blocked: attachments are not supported in this test."
+            );
+            return;
+        }
+
+        sanitizedPromptReady = false;
+        analyzeAndSanitize(input);
     },
     true
 );
+
+
+// Intercept the ChatGPT send button and sanitize before allowing send.
+document.addEventListener(
+    "click",
+    function (event) {
+        const button = event.target.closest("button");
+        if (!button) return;
+
+        const label = (
+            button.getAttribute("aria-label") || ""
+        ).toLowerCase();
+
+        const testId = (
+            button.getAttribute("data-testid") || ""
+        ).toLowerCase();
+
+        const isSendButton =
+            label.includes("send") ||
+            testId.includes("send-button");
+
+        if (!isSendButton) return;
+
+        const input = document.querySelector(
+            'textarea, [contenteditable="true"]'
+        );
+
+        if (!input) return;
+
+        if (selectedFiles.length > 0) {
+            console.warn(
+                "Prompt blocked: attachments are not supported in this test."
+            );
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+
+        // If this click follows sanitization, let the user send
+        // the sanitized text.
+        if (sanitizedPromptReady) {
+            sanitizedPromptReady = false;
+            return;
+        }
+
+        // Otherwise block the first click and sanitize first.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        analyzeAndSanitize(input);
+    },
+    true
+);
+
 
 
 // =====================================================

@@ -82,3 +82,21 @@ The system can:
 - Continue processing when the Rule-Based layer fails.
 - Continue processing when the Behavioral Model fails.
 - Return the sanitized prompt as part of the analysis output.
+# Week 6 – Sanitization & Fallback Handling
+
+## 1. Sanitization
+- Implemented masking for email addresses, Saudi phone numbers, national IDs, and passwords.
+- Added sanitized prompt output to the detection response.
+
+## 2. Fallback Handling
+- Tested fallback behavior when Rule-Based Detection fails.
+- Tested fallback behavior when the Behavioral/SVM model fails.
+- Verified that the detection pipeline handles component failures.
+
+## 3. Test Results
+- Fallback tests: **2 passed**.
+- Sanitization and extension testing: Successfully tested manually.
+
+## 4. Deliverables
+- Sanitization Rules Ready.
+- Fallback Handling Implemented and Tested.

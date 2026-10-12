@@ -1,11 +1,9 @@
+
 import re
 
 
 def sanitize_prompt(text):
-    """
-    Replace sensitive information with safe placeholders.
-    """
-
+    """Replace sensitive information with safe placeholders."""
     sanitized_text = text
 
     # Email
@@ -22,16 +20,18 @@ def sanitize_prompt(text):
         sanitized_text
     )
 
-    # 10-digit ID
+    # 10-digit national ID
     sanitized_text = re.sub(
         r'\b\d{10}\b',
         '[NATIONAL_ID]',
         sanitized_text
     )
-# Password
+
+    # Password
     sanitized_text = re.sub(
-        r'(?i)(password|passwd|pwd)\s*[:=]?\s*\S+',
+        r'(?i)\b(password|passwd|pwd)\b\s*(?:is\s*)?[:=]?\s*\S+',
         r'\1 [PASSWORD]',
         sanitized_text
     )
+
     return sanitized_text

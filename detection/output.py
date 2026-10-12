@@ -1,3 +1,6 @@
+
+from detection.preprocessing import normalize_text
+from detection.sanitization import sanitize_prompt
 from detection.rules import (
     detect_email,
     detect_phone,
@@ -9,6 +12,8 @@ from detection.rules import (
 
 from detection.policy import get_policy
 
+import json
+from backend.behavioral_model import train_behavioral_model, predict_behavioral
 
 RULES = [
     {
@@ -48,35 +53,65 @@ RULES = [
         "detector": detect_proximity
     }
 ]
+with open("datasets/prompt_dataset.json", "r") as file:
+    behavioral_dataset = json.load(file)
 
+behavioral_model = train_behavioral_model(behavioral_dataset)
 
 def analyze_prompt(text):
+    text = normalize_text(text)
     detections = []
 
-    for rule in RULES:
+    # Rule-based detection
+    try:
+        for rule in RULES:
+            if rule["detector"](text):
+                policy = get_policy(rule["rule_id"])
 
-        if rule["detector"](text):
+                if policy is None:
+                    continue
 
-            policy = get_policy(rule["rule_id"])
+                if policy["status"] != "Active":
+                    continue
 
-            if policy is None:
-                continue
+                detections.append({
+                    "rule_id": rule["rule_id"],
+                    "category": rule["category"],
+                    "pattern_condition": rule["pattern_condition"],
+                    "source": "rule_based",
+                    "status": "Detected"
+                })
 
-            if policy["status"] != "Active":
-                continue
+    except Exception as e:
+        print(f"Rule-based detection failed: {e}")
 
+    # Behavioral model detection
+    try:
+        behavioral_result = predict_behavioral(
+            behavioral_model,
+            text
+        )
+
+        if behavioral_result == "sensitive":
             detections.append({
-                "rule_id": rule["rule_id"],
-                "category": rule["category"],
-                "pattern_condition": rule["pattern_condition"],
+                "rule_id": "B001",
+                "category": "Behavioral",
+                "pattern_condition": "Behavioral model detected sensitive behavior",
+                "source": "behavioral",
                 "status": "Detected"
             })
 
+    except Exception as e:
+        print(f"Behavioral detection failed: {e}")
+
+    # Unified output
     if detections:
+        sanitized_text = sanitize_prompt(text)
 
         return {
             "status": "Detected",
-            "detections": detections
+            "detections": detections,
+            "sanitized_prompt": sanitized_text
         }
 
     return {
