@@ -1,28 +1,28 @@
+import pytest
+
 from detection.policy_mapping import map_risk_to_action, get_policy_action
 
 
-def test_low_risk_maps_to_allow():
-    assert map_risk_to_action("Low") == "Allow"
+def test_not_sensitive_maps_to_allow():
+    assert map_risk_to_action("Not Sensitive") == "Allow"
 
 
-def test_medium_risk_maps_to_warn():
-    assert map_risk_to_action("Medium") == "Warn"
+def test_sensitive_maps_to_block():
+    assert map_risk_to_action("Sensitive") == "Block"
 
 
-def test_high_risk_maps_to_block():
-    assert map_risk_to_action("High") == "Block"
+def test_low_medium_high_not_supported_yet():
+    # Low/Medium/High are postponed until a documented criterion exists
+    for level in ("Low", "Medium", "High"):
+        with pytest.raises(ValueError):
+            map_risk_to_action(level)
 
 
 def test_invalid_risk_level():
-    try:
+    with pytest.raises(ValueError):
         map_risk_to_action("Unknown")
-        assert False
-    except ValueError:
-        assert True
 
 
 def test_get_policy_action():
-    result = get_policy_action("High")
-
-    assert result["risk_level"] == "High"
-    assert result["action"] == "Block"
+    result = get_policy_action("Sensitive")
+    assert result == {"classification": "Sensitive", "action": "Block"}
