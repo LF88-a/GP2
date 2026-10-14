@@ -1,4 +1,3 @@
-
 from pathlib import Path
 
 import joblib
@@ -17,7 +16,7 @@ from sklearn.metrics import (
 
 
 BASE_DIR = Path(__file__).resolve().parent
-DATASET_PATH = BASE_DIR / "dataset_final.csv"
+DATASET_PATH = BASE_DIR.parent / "datasets" / "dataset_final.csv"
 MODEL_PATH = BASE_DIR / "svm_model.joblib"
 VECTORIZER_PATH = BASE_DIR / "tfidf_vectorizer.joblib"
 
