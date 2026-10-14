@@ -121,7 +121,82 @@ async function encryptPrompt(message) {
         encrypted_prompt: arrayBufferToBase64(encryptedPrompt)
     };
 }
+// =====================================================
+// Encrypt File
+// =====================================================
 
+async function encryptFile(file) {
 
+    // 1. Read file as bytes
+    const fileBuffer = await file.arrayBuffer();
+
+    // 2. Generate AES key
+    const aesKey = await crypto.subtle.generateKey(
+        {
+            name: "AES-GCM",
+            length: 256
+        },
+        true,
+        ["encrypt", "decrypt"]
+    );
+
+    // 3. Generate random IV
+    const iv = crypto.getRandomValues(
+        new Uint8Array(12)
+    );
+
+    // 4. Encrypt file
+    const encryptedFile =
+        await crypto.subtle.encrypt(
+            {
+                name: "AES-GCM",
+                iv: iv
+            },
+            aesKey,
+            fileBuffer
+        );
+
+    // 5. Export AES key
+    const rawAesKey =
+        await crypto.subtle.exportKey(
+            "raw",
+            aesKey
+        );
+
+    // 6. Import Backend Public Key
+    const publicKey =
+        await importBackendPublicKey();
+
+    // 7. Encrypt AES key with RSA-OAEP
+    const encryptedKey =
+        await crypto.subtle.encrypt(
+            {
+                name: "RSA-OAEP"
+            },
+            publicKey,
+            rawAesKey
+        );
+
+    // 8. Prepare file payload
+    return {
+    type: "file",
+
+    file_name: file.name,
+
+    file_type:
+        file.type || "application/octet-stream",
+
+    size: file.size,
+
+    encrypted_key:
+        arrayBufferToBase64(encryptedKey),
+
+    iv:
+        arrayBufferToBase64(iv),
+
+    encrypted_content:
+        arrayBufferToBase64(encryptedFile)
+};
+}
 console.log("Hybrid crypto module loaded!");
 console.log("AES-GCM + RSA-OAEP encryption ready!");

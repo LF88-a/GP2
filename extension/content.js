@@ -53,7 +53,6 @@ async function encryptPromptForBackend(prompt) {
 
     try {
 
-        // encryptPrompt() موجودة في crypto.js
         const encryptedPayload =
             await encryptPrompt(prompt);
 
@@ -61,7 +60,10 @@ async function encryptPromptForBackend(prompt) {
             "Prompt encrypted successfully!"
         );
 
-        return encryptedPayload;
+        return {
+            type: "prompt",
+            ...encryptedPayload
+        };
 
     } catch (error) {
 
@@ -76,10 +78,40 @@ async function encryptPromptForBackend(prompt) {
 
 
 // =====================================================
-// Send encrypted Prompt to Backend
+// Encrypt File
 // =====================================================
 
-async function sendToBackend(encryptedPayload) {
+async function encryptFileForBackend(file) {
+
+    try {
+
+        const encryptedPayload =
+            await encryptFile(file);
+
+        console.log(
+            "File encrypted successfully:",
+            file.name
+        );
+
+        return encryptedPayload;
+
+    } catch (error) {
+
+        console.error(
+            "File encryption failed:",
+            error
+        );
+
+        return null;
+    }
+}
+
+
+// =====================================================
+// Send Data to Backend
+// =====================================================
+
+async function sendToBackend(payload) {
 
     try {
 
@@ -92,9 +124,7 @@ async function sendToBackend(encryptedPayload) {
                     "Content-Type": "application/json"
                 },
 
-                body: JSON.stringify(
-                    encryptedPayload
-                )
+                body: JSON.stringify(payload)
             }
         );
 
@@ -107,14 +137,23 @@ async function sendToBackend(encryptedPayload) {
         }
 
 
-        const result = await response.json();
+        const result =
+            await response.json();
 
 
-        // Print classification only
         console.log(
-            "Classification:",
-            result.classification
+            "Backend response:",
+            result
         );
+
+
+        if (result.classification) {
+
+            console.log(
+                "Classification:",
+                result.classification
+            );
+        }
 
 
         return result;
@@ -140,15 +179,11 @@ async function processPrompt(prompt) {
     if (!prompt) return;
 
 
-    // 1. Capture Prompt
-
     console.log(
         "Prompt captured:",
         prompt
     );
 
-
-    // 2. Encrypt Prompt
 
     const encryptedPayload =
         await encryptPromptForBackend(prompt);
@@ -164,7 +199,67 @@ async function processPrompt(prompt) {
     }
 
 
-    // 3. Send encrypted payload to Backend
+    const result =
+        await sendToBackend(
+            encryptedPayload
+        );
+
+
+    if (result) {
+
+        console.log(
+            "Prompt analysis completed."
+        );
+    }
+}
+
+
+// =====================================================
+// Process File
+// =====================================================
+
+async function processFile(file) {
+
+    if (!file) return;
+
+
+    console.log(
+        "File captured:",
+        file.name
+    );
+
+
+    console.log(
+        "File type:",
+        file.type
+    );
+
+
+    console.log(
+        "File size:",
+        file.size
+    );
+
+
+    const encryptedPayload =
+        await encryptFileForBackend(file);
+
+
+    if (!encryptedPayload) {
+
+        console.warn(
+            "File was not sent because encryption failed."
+        );
+
+        return;
+    }
+
+
+    console.log(
+        "Encrypted file payload ready:",
+        encryptedPayload
+    );
+
 
     const result =
         await sendToBackend(
@@ -172,12 +267,10 @@ async function processPrompt(prompt) {
         );
 
 
-    // 4. No blocking for now
-
     if (result) {
 
         console.log(
-            "Prompt analysis completed."
+            "File analysis completed."
         );
     }
 }
@@ -191,12 +284,21 @@ document.addEventListener(
     "input",
     function (event) {
 
-        updatePrompt(event.target);
+        const target = event.target;
+
+        // Ignore file inputs
+        if (
+            target instanceof HTMLInputElement &&
+            target.type === "file"
+        ) {
+            return;
+        }
+
+        updatePrompt(target);
 
     },
     true
 );
-
 
 // =====================================================
 // Detect Enter / Send
@@ -206,15 +308,24 @@ document.addEventListener(
     "keydown",
     function (event) {
 
+        const target = event.target;
+
+        // Ignore file inputs
+        if (
+            target instanceof HTMLInputElement &&
+            target.type === "file"
+        ) {
+            return;
+        }
+
         if (
             event.key === "Enter" &&
             !event.shiftKey
         ) {
 
             const text =
-                getText(event.target) ||
+                getText(target) ||
                 latestPrompt;
-
 
             if (text) {
 
@@ -236,12 +347,89 @@ document.addEventListener(
     "click",
     function (event) {
 
+        const target = event.target;
+
+
+        // Detect file input
+        if (
+            target instanceof HTMLInputElement &&
+            target.type === "file"
+        ) {
+
+            return;
+        }
+
+
         const text = latestPrompt;
 
 
         if (text) {
 
             processPrompt(text);
+
+        }
+
+    },
+    true
+);
+
+
+// =====================================================
+// Detect File Selection
+// =====================================================
+
+document.addEventListener(
+    "change",
+    function (event) {
+
+        const target = event.target;
+
+
+        if (
+            target instanceof HTMLInputElement &&
+            target.type === "file"
+        ) {
+
+            const files = target.files;
+
+
+            if (!files || files.length === 0) {
+                return;
+            }
+
+
+            for (const file of files) {
+
+                processFile(file);
+
+            }
+        }
+
+    },
+    true
+);
+
+
+// =====================================================
+// Detect Drag & Drop Files
+// =====================================================
+
+document.addEventListener(
+    "drop",
+    function (event) {
+
+        const files =
+            event.dataTransfer?.files;
+
+
+        if (!files || files.length === 0) {
+            return;
+        }
+
+
+        for (const file of files) {
+
+            processFile(file);
 
         }
 
@@ -272,5 +460,5 @@ document.addEventListener(
 
 
 console.log(
-    "Prompt capture is ready!"
+    "Prompt and file capture are ready!"
 );
