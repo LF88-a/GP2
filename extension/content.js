@@ -477,24 +477,25 @@ let sanitizedPromptReady = false;
 async function analyzeAndSanitize(input) {
     if (promptAnalysisInProgress) return;
 
-    const text = (
+    sanitizedPromptReady = false;
+
+    const originalText = (
         input.value ??
         input.innerText ??
         input.textContent ??
         ""
     ).trim();
 
-    if (!text) return;
+    if (!originalText) return;
 
     promptAnalysisInProgress = true;
 
     try {
         const encryptedPrompt =
-            await encryptPromptForBackend(text);
+            await encryptPromptForBackend(originalText);
 
         if (!encryptedPrompt) {
-            console.error("Prompt blocked: encryption failed.");
-            return;
+            throw new Error("Prompt encryption failed");
         }
 
         const result = await sendToBackend({
@@ -504,43 +505,44 @@ async function analyzeAndSanitize(input) {
             encrypted_prompt: encryptedPrompt.encrypted_prompt
         });
 
-        const sanitized =
-            result?.sanitized_prompt ??
-            result?.detection?.sanitized_prompt;
-
-        if (typeof sanitized !== "string") {
-            console.error("Prompt blocked: no sanitized result.");
-            return;
+        if (!result || result.status !== "success") {
+            throw new Error("Backend analysis failed");
         }
 
-        if (input instanceof HTMLTextAreaElement) {
-            const setter = Object.getOwnPropertyDescriptor(
-                HTMLTextAreaElement.prototype,
-                "value"
-            )?.set;
+        const sanitized =
+            result.sanitized_prompt ??
+            result.detection?.sanitized_prompt;
+
+        if (typeof sanitized !== "string") {
+            throw new Error("No sanitized prompt returned");
+        }
+
+        if (
+            input instanceof HTMLTextAreaElement ||
+            input instanceof HTMLInputElement
+        ) {
+            const prototype =
+                input instanceof HTMLTextAreaElement
+                    ? HTMLTextAreaElement.prototype
+                    : HTMLInputElement.prototype;
+
+            const setter =
+                Object.getOwnPropertyDescriptor(
+                    prototype,
+                    "value"
+                )?.set;
 
             if (!setter) {
-                console.error("Could not update prompt input.");
-                return;
+                throw new Error("Could not update prompt input");
             }
 
             setter.call(input, sanitized);
-        } else if (input instanceof HTMLInputElement) {
-            const setter = Object.getOwnPropertyDescriptor(
-                HTMLInputElement.prototype,
-                "value"
-            )?.set;
-
-            if (!setter) {
-                console.error("Could not update prompt input.");
-                return;
-            }
-
-            setter.call(input, sanitized);
-        } else {
+        } else if (input.isContentEditable) {
             input.replaceChildren(
                 document.createTextNode(sanitized)
             );
+        } else {
+            throw new Error("Unsupported prompt input");
         }
 
         input.dispatchEvent(
@@ -553,12 +555,25 @@ async function analyzeAndSanitize(input) {
         console.log(
             "Sanitized prompt ready. Review it before sending."
         );
+
     } catch (error) {
-        console.error("Prompt blocked: analysis failed.", error);
+        sanitizedPromptReady = false;
+
+        // Keep the original text in the input.
+        console.error(
+            "Prompt blocked: analysis failed.",
+            error
+        );
+
+        alert(
+            "Prompt blocked: Security analysis failed. Your text was kept. Please try again."
+        );
+
     } finally {
         promptAnalysisInProgress = false;
     }
 }
+
 
 
 // Intercept Enter and prepare sanitized text first.
@@ -600,7 +615,10 @@ document.addEventListener(
 document.addEventListener(
     "click",
     function (event) {
-        const button = event.target.closest("button");
+        const button = event.target.closest(
+            'button, [role="button"]'
+        );
+
         if (!button) return;
 
         const label = (
@@ -611,11 +629,9 @@ document.addEventListener(
             button.getAttribute("data-testid") || ""
         ).toLowerCase();
 
-        const isSendButton =
-            label.includes("send") ||
-            testId.includes("send-button");
-
-        if (!isSendButton) return;
+        const title = (
+            button.getAttribute("title") || ""
+        ).toLowerCase();
 
         const input = document.querySelector(
             'textarea, [contenteditable="true"]'
@@ -623,25 +639,43 @@ document.addEventListener(
 
         if (!input) return;
 
-        if (selectedFiles.length > 0) {
-            console.warn(
-                "Prompt blocked: attachments are not supported in this test."
+        const form = input.closest("form");
+
+        const isSendButton =
+            label.includes("send") ||
+            testId.includes("send-button") ||
+            title.includes("send") ||
+            (
+                button.tagName === "BUTTON" &&
+                button.type === "submit" &&
+                form !== null &&
+                button.closest("form") === form
             );
+
+        if (!isSendButton) return;
+
+        // Block sending when attachments are unsupported.
+        if (selectedFiles.length > 0) {
             event.preventDefault();
             event.stopImmediatePropagation();
+
+            console.warn(
+                "Prompt blocked: attachments are not supported."
+            );
             return;
         }
 
-        // If this click follows sanitization, let the user send
-        // the sanitized text.
+        // Allow sending only after sanitization succeeds.
         if (sanitizedPromptReady) {
             sanitizedPromptReady = false;
             return;
         }
 
-        // Otherwise block the first click and sanitize first.
+        // Stop the send action until analysis finishes.
         event.preventDefault();
         event.stopImmediatePropagation();
+
+        if (promptAnalysisInProgress) return;
 
         analyzeAndSanitize(input);
     },
