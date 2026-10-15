@@ -5,7 +5,7 @@ from typing import Optional
 
 from backend.encryption import decrypt_prompt, decrypt_file
 from backend.document_extractor import extract_text
-from detection.output import analyze_prompt
+from backend.hybrid_detection import analyze_text
 
 
 app = FastAPI()
@@ -32,7 +32,6 @@ class FileData(BaseModel):
     filename: str
     mime_type: str
     size: Optional[int] = None
-
     encrypted_key: str
     iv: str
     encrypted_file: str
@@ -43,7 +42,6 @@ class FileData(BaseModel):
 # =====================================================
 
 class AnalyzeRequest(BaseModel):
-
     type: str
 
     # Prompt encryption
@@ -62,12 +60,60 @@ class AnalyzeRequest(BaseModel):
 
 
 # =====================================================
+# Standard Error Response
+# =====================================================
+
+def safe_error_response(message="Analysis failed", request_type=None):
+    response = {
+        "status": "error",
+        "message": message,
+        "classification": "Unknown",
+        "decision": "Block",
+    }
+
+    if request_type is not None:
+        response["type"] = request_type
+
+    return response
+
+
+# =====================================================
+# Standard Detection Response
+# =====================================================
+
+def build_detection_response(
+    detection_result,
+    request_type,
+    **extra_fields
+):
+    """Build a consistent response from Hybrid Detection."""
+
+    response = {
+        "status": detection_result.get("status", "error"),
+        "type": request_type,
+        "classification": (
+            detection_result.get("final_classification")
+            or "Unknown"
+        ),
+        "decision": detection_result.get("decision", "Block"),
+        "detection": detection_result,
+    }
+
+    # Never allow an error result to be treated as Allow.
+    if response["status"] != "success":
+        response["decision"] = "Block"
+
+    response.update(extra_fields)
+
+    return response
+
+
+# =====================================================
 # Home
 # =====================================================
 
 @app.get("/")
 def home():
-
     return {
         "message": "Sensitive Prompt Detection Backend is running"
     }
@@ -80,251 +126,184 @@ def home():
 @app.post("/analyze")
 def analyze(request: AnalyzeRequest):
 
-    # =================================================
-    # 1. PROMPT ONLY
-    # =================================================
+    try:
+        # =============================================
+        # 1. PROMPT ONLY
+        # =============================================
 
-    if request.type == "prompt":
+        if request.type == "prompt":
 
-        if not request.encrypted_key:
-            return {
-                "status": "error",
-                "message": "Missing encrypted_key"
-            }
+            if not request.encrypted_key:
+                return safe_error_response(
+                    "Missing encrypted_key", "prompt"
+                )
 
-        if not request.iv:
-            return {
-                "status": "error",
-                "message": "Missing iv"
-            }
+            if not request.iv:
+                return safe_error_response(
+                    "Missing iv", "prompt"
+                )
 
-        if not request.encrypted_prompt:
-            return {
-                "status": "error",
-                "message": "Missing encrypted_prompt"
-            }
+            if not request.encrypted_prompt:
+                return safe_error_response(
+                    "Missing encrypted_prompt", "prompt"
+                )
 
-        decrypted_prompt = decrypt_prompt(
-            request.encrypted_key,
-            request.iv,
-            request.encrypted_prompt
-        )
+            decrypted_prompt = decrypt_prompt(
+                request.encrypted_key,
+                request.iv,
+                request.encrypted_prompt,
+            )
 
-        detection_result = analyze_prompt(
-            decrypted_prompt
-        )
+            detection_result = analyze_text(decrypted_prompt)
 
-        return {
-            "status": "success",
-            "type": "prompt",
-            "classification": (
-                "suspicious"
-                if detection_result["status"] == "Detected"
-                else "normal"
-            ),
-            "detection": detection_result
-        }
+            return build_detection_response(
+                detection_result,
+                "prompt",
+            )
 
+        # =============================================
+        # 2. FILE ONLY
+        # =============================================
 
-    # =================================================
-    # 2. FILE ONLY
-    # =================================================
+        if request.type == "file":
 
-    if request.type == "file":
+            if not request.encrypted_key:
+                return safe_error_response(
+                    "Missing encrypted_key", "file"
+                )
 
-        if not request.encrypted_key:
-            return {
-                "status": "error",
-                "message": "Missing encrypted_key"
-            }
+            if not request.iv:
+                return safe_error_response(
+                    "Missing iv", "file"
+                )
 
-        if not request.iv:
-            return {
-                "status": "error",
-                "message": "Missing iv"
-            }
+            if not request.encrypted_file:
+                return safe_error_response(
+                    "Missing encrypted_file", "file"
+                )
 
-        if not request.encrypted_file:
-            return {
-                "status": "error",
-                "message": "Missing encrypted_file"
-            }
+            if not request.filename:
+                return safe_error_response(
+                    "Missing filename", "file"
+                )
 
-        if not request.filename:
-            return {
-                "status": "error",
-                "message": "Missing filename"
-            }
+            if not request.mime_type:
+                return safe_error_response(
+                    "Missing mime_type", "file"
+                )
 
-        if not request.mime_type:
-            return {
-                "status": "error",
-                "message": "Missing mime_type"
-            }
-
-        # ---------------------------------------------
-        # Decrypt File
-        # ---------------------------------------------
-
-        decrypted_file = decrypt_file(
-            request.encrypted_key,
-            request.iv,
-            request.encrypted_file
-        )
-
-        # ---------------------------------------------
-        # Extract Text
-        # ---------------------------------------------
-
-        try:
+            decrypted_file = decrypt_file(
+                request.encrypted_key,
+                request.iv,
+                request.encrypted_file,
+            )
 
             extracted_text = extract_text(
                 decrypted_file,
-                request.mime_type
+                request.mime_type,
             )
 
-        except ValueError as error:
+            detection_result = analyze_text(extracted_text)
 
-            return {
-                "status": "error",
-                "type": "file",
-                "filename": request.filename,
-                "message": str(error)
-            }
+            return build_detection_response(
+                detection_result,
+                "file",
+                filename=request.filename,
+                mime_type=request.mime_type,
+                file_size=len(decrypted_file),
+                extracted_text_length=len(extracted_text),
+            )
 
-        # ---------------------------------------------
-        # Detect Sensitive Information
-        # ---------------------------------------------
+        # =============================================
+        # 3. PROMPT + FILE
+        # =============================================
 
-        detection_result = analyze_prompt(
-            extracted_text
-        )
+        if request.type == "prompt_with_file":
 
-        return {
-            "status": "success",
-            "type": "file",
-            "filename": request.filename,
-            "mime_type": request.mime_type,
-            "file_size": len(decrypted_file),
-            "extracted_text_length": len(extracted_text),
-            "classification": (
-                "suspicious"
-                if detection_result["status"] == "Detected"
-                else "normal"
-            ),
-            "detection": detection_result
-        }
+            if not request.encrypted_key:
+                return safe_error_response(
+                    "Missing prompt encrypted_key",
+                    "prompt_with_file",
+                )
 
+            if not request.iv:
+                return safe_error_response(
+                    "Missing prompt iv",
+                    "prompt_with_file",
+                )
 
-    # =================================================
-    # 3. PROMPT + FILE
-    # =================================================
+            if not request.encrypted_prompt:
+                return safe_error_response(
+                    "Missing encrypted_prompt",
+                    "prompt_with_file",
+                )
 
-    if request.type == "prompt_with_file":
+            if not request.file:
+                return safe_error_response(
+                    "Missing file", "prompt_with_file"
+                )
 
-        if not request.encrypted_key:
-            return {
-                "status": "error",
-                "message": "Missing prompt encrypted_key"
-            }
+            if not request.file.encrypted_key:
+                return safe_error_response(
+                    "Missing file encrypted_key",
+                    "prompt_with_file",
+                )
 
-        if not request.iv:
-            return {
-                "status": "error",
-                "message": "Missing prompt iv"
-            }
+            if not request.file.iv:
+                return safe_error_response(
+                    "Missing file iv", "prompt_with_file"
+                )
 
-        if not request.encrypted_prompt:
-            return {
-                "status": "error",
-                "message": "Missing encrypted_prompt"
-            }
+            if not request.file.encrypted_file:
+                return safe_error_response(
+                    "Missing file encrypted_file",
+                    "prompt_with_file",
+                )
 
-        if not request.file:
-            return {
-                "status": "error",
-                "message": "Missing file"
-            }
+            decrypted_prompt = decrypt_prompt(
+                request.encrypted_key,
+                request.iv,
+                request.encrypted_prompt,
+            )
 
-        # ---------------------------------------------
-        # Decrypt Prompt
-        # ---------------------------------------------
-
-        decrypted_prompt = decrypt_prompt(
-            request.encrypted_key,
-            request.iv,
-            request.encrypted_prompt
-        )
-
-        # ---------------------------------------------
-        # Decrypt File
-        # ---------------------------------------------
-
-        decrypted_file = decrypt_file(
-            request.file.encrypted_key,
-            request.file.iv,
-            request.file.encrypted_file
-        )
-
-        # ---------------------------------------------
-        # Extract File Text
-        # ---------------------------------------------
-
-        try:
+            decrypted_file = decrypt_file(
+                request.file.encrypted_key,
+                request.file.iv,
+                request.file.encrypted_file,
+            )
 
             extracted_text = extract_text(
                 decrypted_file,
-                request.file.mime_type
+                request.file.mime_type,
             )
 
-        except ValueError as error:
+            combined_text = (
+                decrypted_prompt + "\n" + extracted_text
+            )
 
-            return {
-                "status": "error",
-                "type": "prompt_with_file",
-                "filename": request.file.filename,
-                "message": str(error)
-            }
+            detection_result = analyze_text(combined_text)
 
-        # ---------------------------------------------
-        # Combine Prompt + Document Text
-        # ---------------------------------------------
+            return build_detection_response(
+                detection_result,
+                "prompt_with_file",
+                filename=request.file.filename,
+                mime_type=request.file.mime_type,
+                file_size=len(decrypted_file),
+                extracted_text_length=len(extracted_text),
+            )
 
-        combined_text = (
-            decrypted_prompt
-            + "\n"
-            + extracted_text
+        # =============================================
+        # UNSUPPORTED TYPE
+        # =============================================
+
+        return safe_error_response(
+            f"Unsupported request type: {request.type}",
+            request.type,
         )
 
-        # ---------------------------------------------
-        # Detect Sensitive Information
-        # ---------------------------------------------
-
-        detection_result = analyze_prompt(
-            combined_text
+    except Exception:
+        # Fail closed: never allow sending data if analysis fails.
+        return safe_error_response(
+            "Unable to analyze the request safely",
+            request.type,
         )
-
-        return {
-            "status": "success",
-            "type": "prompt_with_file",
-            "filename": request.file.filename,
-            "mime_type": request.file.mime_type,
-            "file_size": len(decrypted_file),
-            "extracted_text_length": len(extracted_text),
-            "classification": (
-                "suspicious"
-                if detection_result["status"] == "Detected"
-                else "normal"
-            ),
-            "detection": detection_result
-        }
-
-
-    # =================================================
-    # Unsupported Type
-    # =================================================
-
-    return {
-        "status": "error",
-        "message": f"Unsupported request type: {request.type}"
-    }
