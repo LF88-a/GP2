@@ -53,3 +53,32 @@ def decrypt_prompt(
     )
 
     return decrypted_prompt.decode("utf-8")
+
+def decrypt_file(
+    encrypted_key: str,
+    iv: str,
+    encrypted_file: str
+) -> bytes:
+
+    encrypted_aes_key = base64.b64decode(encrypted_key)
+    iv_bytes = base64.b64decode(iv)
+    ciphertext = base64.b64decode(encrypted_file)
+
+    aes_key = private_key.decrypt(
+        encrypted_aes_key,
+        padding.OAEP(
+            mgf=padding.MGF1(
+                algorithm=hashes.SHA256()
+            ),
+            algorithm=hashes.SHA256(),
+            label=None
+        )
+    )
+
+    decrypted_file = AESGCM(aes_key).decrypt(
+        iv_bytes,
+        ciphertext,
+        None
+    )
+
+    return decrypted_file
