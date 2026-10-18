@@ -301,7 +301,9 @@ def analyze(request: AnalyzeRequest):
             request.type,
         )
 
-    except Exception:
+    except Exception as e:
+        print("ANALYZE ERROR:", repr(e))
+
         # Fail closed: never allow sending data if analysis fails.
         return safe_error_response(
             "Unable to analyze the request safely",
