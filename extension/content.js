@@ -10,6 +10,12 @@ let analysisInProgress = false;
 let replayButton = null;
 let bypassNextSubmit = false;
 
+// After a blocked file attempt, require its removal before retrying.
+// This prevents clearing our tracking state from accidentally bypassing
+// a file that is still attached in ChatGPT.
+let attachmentResetRequired = false;
+let blockedFileNames = [];
+
 // =====================================================
 // User notification
 // =====================================================
@@ -28,22 +34,105 @@ function notifyUser(message, type = "info") {
             top: "20px",
             right: "20px",
             zIndex: "2147483647",
-            padding: "12px 18px",
-            borderRadius: "8px",
-            background: "#222",
-            color: "#fff",
+            width: "340px",
+            maxWidth: "calc(100vw - 32px)",
+            padding: "16px",
+            borderRadius: "14px",
+            background: "#0f1b33",
+            color: "#f8fafc",
+            border: "1px solid #334b70",
+            fontFamily: "Arial, sans-serif",
             fontSize: "14px",
-            maxWidth: "340px",
-            boxShadow: "0 3px 12px rgba(0,0,0,.25)"
+            lineHeight: "1.6",
+            boxShadow: "0 10px 35px rgba(0,0,0,0.35)",
+            display: "none",
+            boxSizing: "border-box"
         });
 
         document.documentElement.appendChild(toast);
     }
 
-    toast.textContent = message;
-    toast.style.background =
-        type === "success" ? "#176b3a" :
-        type === "error" ? "#a32020" : "#333";
+    const styles = {
+        info: {
+            icon: "🛡️",
+            title: "Shadow Prompt Detector",
+            color: "#60a5fa",
+            border: "#2563a6"
+        },
+        success: {
+            icon: "🛡️",
+            title: "Message Allowed",
+            color: "#4ade80",
+            border: "#16805d"
+        },
+        error: {
+            icon: "🛡️",
+            title: "Security Alert",
+            color: "#fb7185",
+            border: "#be334b"
+        }
+    };
+
+    const current = styles[type] || styles.info;
+
+    toast.style.borderColor = current.border;
+    toast.replaceChildren();
+
+    const header = document.createElement("div");
+
+    Object.assign(header.style, {
+        display: "flex",
+        alignItems: "center",
+        gap: "10px",
+        marginBottom: "8px"
+    });
+
+    const icon = document.createElement("span");
+    icon.textContent = current.icon;
+
+    Object.assign(icon.style, {
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: "30px",
+        height: "30px",
+        flexShrink: "0",
+        borderRadius: "50%",
+        background: "#1b2b48",
+        color: current.color,
+        fontSize: "20px",
+        fontWeight: "bold"
+    });
+
+    const title = document.createElement("strong");
+    title.textContent = current.title;
+    title.style.color = current.color;
+
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "×";
+    close.setAttribute("aria-label", "Close notification");
+
+    Object.assign(close.style, {
+        marginLeft: "auto",
+        background: "transparent",
+        color: "#cbd5e1",
+        border: "none",
+        fontSize: "22px",
+        cursor: "pointer"
+    });
+
+    close.addEventListener("click", () => {
+        toast.style.display = "none";
+    });
+
+    header.append(icon, title, close);
+
+    const body = document.createElement("div");
+    body.textContent = message;
+    body.style.color = "#dbeafe";
+
+    toast.append(header, body);
     toast.style.display = "block";
 }
 
@@ -64,9 +153,7 @@ function getText(element) {
 
 function isPromptEditor(element) {
     return element instanceof HTMLElement &&
-        element.matches(
-            "textarea, [contenteditable='true']"
-        );
+        element.matches("textarea, [contenteditable='true']");
 }
 
 function getCurrentPrompt() {
@@ -110,6 +197,87 @@ function isSendButton(button) {
 }
 
 // =====================================================
+// Attachment state
+// =====================================================
+
+function setPendingFiles(files, source = "unknown") {
+    pendingFiles = Array.from(files || []);
+
+    console.log("Current tracked files:", {
+        source,
+        files: pendingFiles.map(file => file.name)
+    });
+}
+
+function clearPendingFiles(reason) {
+    pendingFiles = [];
+
+    console.log("Cleared tracked files:", reason);
+}
+
+function resetAttachmentLock(reason) {
+    attachmentResetRequired = false;
+    blockedFileNames = [];
+    clearPendingFiles(reason);
+
+    console.log("Attachment reset confirmed:", reason);
+}
+
+function lockAfterFileBlock(files, reason) {
+    const names = Array.from(files || [])
+        .map(file => file?.name)
+        .filter(Boolean);
+
+    clearPendingFiles(reason);
+
+    if (names.length > 0) {
+        attachmentResetRequired = true;
+        blockedFileNames = names;
+
+        console.warn(
+            "Attachment removal is required before retrying:",
+            blockedFileNames
+        );
+    }
+}
+
+function isAttachmentRemoveControl(button) {
+    if (!(button instanceof HTMLButtonElement)) return false;
+
+    const label = [
+        button.getAttribute("aria-label"),
+        button.getAttribute("title"),
+        button.getAttribute("data-testid")
+    ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+    const looksLikeRemove =
+        /remove|delete|discard/.test(label);
+
+    const identifiesAttachment =
+        /file|attachment|image|document|upload/.test(label) ||
+        /remove-attachment/.test(label);
+
+    if (looksLikeRemove && identifiesAttachment) {
+        return true;
+    }
+
+    // Some interfaces use a generic remove button near the filename.
+    if (attachmentResetRequired && looksLikeRemove) {
+        const container = button.parentElement?.parentElement;
+        const containerText = container?.textContent || "";
+
+        return blockedFileNames.some(name =>
+            containerText.includes(name)
+        );
+    }
+
+    return false;
+}
+
+// =====================================================
 // Encryption
 // =====================================================
 
@@ -140,7 +308,10 @@ async function encryptFileForBackend(file) {
 // =====================================================
 
 async function sendToBackend(payload) {
-    console.log("Sending analysis request to backend.");
+    console.log("Sending analysis request:", {
+        type: payload.type,
+        filename: payload.filename || payload.file?.filename || null
+    });
 
     const response = await fetch(BACKEND_URL, {
         method: "POST",
@@ -171,23 +342,30 @@ async function sendToBackend(payload) {
 }
 
 // =====================================================
-// Analyze prompt and attached file
+// Analyze current submission
 // =====================================================
 
 async function analyzeSubmission(prompt, files) {
-    if (!prompt && files.length === 0) {
+    const cleanPrompt = String(prompt || "").trim();
+    const currentFiles = Array.from(files || []);
+
+    if (!cleanPrompt && currentFiles.length === 0) {
         throw new Error("No prompt or file to analyze.");
     }
 
-    if (files.length > 1) {
+    if (currentFiles.length > 1) {
         throw new Error("Multiple attachments are not supported.");
     }
 
-    if (prompt && files.length === 1) {
-        const encryptedPrompt = await encryptPromptForBackend(prompt);
-        const encryptedFile = await encryptFileForBackend(files[0]);
+    // Prompt + current file
+    if (cleanPrompt && currentFiles.length === 1) {
+        const encryptedPrompt =
+            await encryptPromptForBackend(cleanPrompt);
 
-        return await sendToBackend({
+        const encryptedFile =
+            await encryptFileForBackend(currentFiles[0]);
+
+        return sendToBackend({
             type: "prompt_with_file",
             encrypted_key: encryptedPrompt.encrypted_key,
             iv: encryptedPrompt.iv,
@@ -196,14 +374,19 @@ async function analyzeSubmission(prompt, files) {
         });
     }
 
-    if (prompt) {
-        const payload = await encryptPromptForBackend(prompt);
-        return await sendToBackend(payload);
+    // Prompt only
+    if (cleanPrompt) {
+        const payload =
+            await encryptPromptForBackend(cleanPrompt);
+
+        return sendToBackend(payload);
     }
 
-    const encryptedFile = await encryptFileForBackend(files[0]);
+    // File only
+    const encryptedFile =
+        await encryptFileForBackend(currentFiles[0]);
 
-    return await sendToBackend({
+    return sendToBackend({
         type: "file",
         ...encryptedFile
     });
@@ -222,12 +405,28 @@ async function enforcePolicy(prompt, files, button) {
         return;
     }
 
+    // Do not let an unverified attachment bypass the scanner.
+    if (attachmentResetRequired) {
+        notifyUser(
+            "تم منع المحاولة السابقة. أزيلي الملف المرفق المحظور من المحادثة أولًا، ثم أرسلي رسالتك.",
+            "error"
+        );
+        return;
+    }
+
     analysisInProgress = true;
+
+    // Freeze the files for this analysis attempt.
+    const filesForThisAttempt = Array.from(files || []);
+    const promptForThisAttempt = String(prompt || "").trim();
 
     try {
         notifyUser("جاري فحص الرسالة قبل الإرسال...", "info");
 
-        const result = await analyzeSubmission(prompt, files);
+        const result = await analyzeSubmission(
+            promptForThisAttempt,
+            filesForThisAttempt
+        );
 
         console.log("Full analysis result:", result);
 
@@ -256,11 +455,16 @@ async function enforcePolicy(prompt, files, button) {
             .toLowerCase()
             .replace(/[\s_-]+/g, "");
 
-        // Block if the backend analysis failed.
+        // Fail closed on every unsuccessful analysis.
         if (status !== "success") {
             console.warn(
                 "Submission blocked: analysis was unsuccessful.",
                 result
+            );
+
+            lockAfterFileBlock(
+                filesForThisAttempt,
+                "analysis returned an unsuccessful status"
             );
 
             notifyUser(
@@ -270,8 +474,6 @@ async function enforcePolicy(prompt, files, button) {
             return;
         }
 
-        // Explicit backend decisions take priority.
-        // Unknown decisions and sensitive classifications fail closed.
         let isAllowed = false;
 
         if (decision === "allow") {
@@ -282,12 +484,10 @@ async function enforcePolicy(prompt, files, button) {
         ) {
             isAllowed = false;
         } else if (!decision) {
-            const safeClassifications = [
+            isAllowed = [
                 "normal",
                 "notsensitive"
-            ];
-
-            isAllowed = safeClassifications.includes(classification);
+            ].includes(classification);
         }
 
         if (!isAllowed) {
@@ -298,6 +498,11 @@ async function enforcePolicy(prompt, files, button) {
                 result
             });
 
+            lockAfterFileBlock(
+                filesForThisAttempt,
+                "submission blocked by policy"
+            );
+
             notifyUser(
                 decision === "block" || decision === "warn"
                     ? "تم منع الإرسال بسبب سياسة الأمان."
@@ -307,13 +512,15 @@ async function enforcePolicy(prompt, files, button) {
             return;
         }
 
-        // Ensure the send button is still available.
         if (
             !button ||
             !button.isConnected ||
             button.disabled
         ) {
-            console.warn("Send button unavailable.");
+            lockAfterFileBlock(
+                filesForThisAttempt,
+                "send button unavailable"
+            );
 
             notifyUser(
                 "تعذر العثور على زر الإرسال.",
@@ -332,16 +539,24 @@ async function enforcePolicy(prompt, files, button) {
 
         button.click();
 
+        // The current submission has been approved. Clear its local state.
+        clearPendingFiles("submission allowed");
+        latestPrompt = "";
+
+        // Keep the replay bypass brief.
         setTimeout(() => {
             bypassNextSubmit = false;
             replayButton = null;
         }, 1000);
 
-        pendingFiles = [];
-        latestPrompt = "";
-
     } catch (error) {
         console.error("Policy enforcement failed:", error);
+
+        // If a file was involved, require removal before another attempt.
+        lockAfterFileBlock(
+            filesForThisAttempt,
+            "analysis or connection failed"
+        );
 
         notifyUser(
             "فشل التحليل أو الاتصال. تم منع الإرسال احتياطيًا.",
@@ -360,6 +575,30 @@ document.addEventListener("input", event => {
     if (!isPromptEditor(event.target)) return;
 
     latestPrompt = getText(event.target);
+}, true);
+
+// =====================================================
+// Track attachment removal
+// =====================================================
+
+document.addEventListener("click", event => {
+    const target = event.target;
+
+    if (!(target instanceof Element)) return;
+
+    const button = target.closest("button");
+
+    if (!button || !isAttachmentRemoveControl(button)) {
+        return;
+    }
+
+    // A removal action is only accepted when it identifies the blocked
+    // attachment, or when the UI exposes an explicit attachment-removal control.
+    if (attachmentResetRequired) {
+        resetAttachmentLock("attachment remove control clicked");
+    } else {
+        clearPendingFiles("attachment remove control clicked");
+    }
 }, true);
 
 // =====================================================
@@ -436,7 +675,11 @@ document.addEventListener("submit", event => {
     const prompt = getText(editor) || latestPrompt;
     const button = getSendButton(editor);
 
-    void enforcePolicy(prompt, [...pendingFiles], button);
+    void enforcePolicy(
+        prompt,
+        [...pendingFiles],
+        button
+    );
 }, true);
 
 // =====================================================
@@ -453,12 +696,19 @@ document.addEventListener("change", event => {
         return;
     }
 
-    pendingFiles = Array.from(target.files || []);
+    const selectedFiles = Array.from(target.files || []);
 
-    console.log(
-        "Selected files:",
-        pendingFiles.map(file => file.name)
-    );
+    // Do not silently unlock a blocked attachment just because another
+    // file picker was used. First remove the blocked attachment in the UI.
+    if (attachmentResetRequired) {
+        notifyUser(
+            "أزيلي المرفق المحظور من المحادثة قبل اختيار ملف آخر.",
+            "error"
+        );
+        return;
+    }
+
+    setPendingFiles(selectedFiles, "file input change");
 }, true);
 
 // =====================================================
@@ -466,18 +716,34 @@ document.addEventListener("change", event => {
 // =====================================================
 
 document.addEventListener("drop", event => {
-    const files = Array.from(
+    const target = event.target;
+
+    if (!(target instanceof Element)) return;
+
+    const isComposerArea = Boolean(
+        target.closest("form") ||
+        target.closest('[data-testid*="composer"]') ||
+        target.closest('[contenteditable="true"]') ||
+        target.closest("textarea")
+    );
+
+    if (!isComposerArea) return;
+
+    const droppedFiles = Array.from(
         event.dataTransfer?.files || []
     );
 
-    if (files.length === 0) return;
+    if (droppedFiles.length === 0) return;
 
-    pendingFiles = files;
+    if (attachmentResetRequired) {
+        notifyUser(
+            "أزيلي المرفق المحظور من المحادثة قبل إضافة ملف آخر.",
+            "error"
+        );
+        return;
+    }
 
-    console.log(
-        "Dropped files:",
-        pendingFiles.map(file => file.name)
-    );
+    setPendingFiles(droppedFiles, "composer drop");
 }, true);
 
 console.log(
