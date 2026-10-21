@@ -6,6 +6,7 @@ from backend.behavioral_model import (
     predict_text,
     train_svm_model,
 )
+from backend.hybrid_detection import analyze_text
 
 
 @pytest.fixture
@@ -18,6 +19,7 @@ def trained_model():
         "Customer confidential information",
         "My email is ali@example.com",
     ]
+
     labels = [
         "Not Sensitive",
         "Not Sensitive",
@@ -26,6 +28,7 @@ def trained_model():
         "Sensitive",
         "Sensitive",
     ]
+
     return train_svm_model(texts, labels)
 
 
@@ -54,7 +57,11 @@ def test_untrained_model_cannot_predict():
     model = create_svm_model()
 
     with pytest.raises(ValueError):
-        predict_text("What is a firewall?", vectorizer, model)
+        predict_text(
+            "What is a firewall?",
+            vectorizer,
+            model,
+        )
 
 
 def test_unknown_model_label_is_rejected():
@@ -66,7 +73,11 @@ def test_unknown_model_label_is_rejected():
     vectorizer.fit(["What is a firewall?"])
 
     with pytest.raises(ValueError, match="Unexpected model label"):
-        predict_text("What is a firewall?", vectorizer, WeirdLabelModel())
+        predict_text(
+            "What is a firewall?",
+            vectorizer,
+            WeirdLabelModel(),
+        )
 
 
 def test_training_returns_vectorizer_and_model(trained_model):
@@ -82,3 +93,57 @@ def test_create_tfidf_vectorizer():
 
 def test_create_svm_model():
     assert create_svm_model() is not None
+
+
+def test_svm_sensitive_result_is_blocked(monkeypatch):
+    monkeypatch.setattr(
+        "backend.hybrid_detection.run_rule_based",
+        lambda text: {
+            "status": "Not Detected",
+            "checks": {},
+            "detected_types": [],
+        },
+    )
+
+    monkeypatch.setattr(
+        "backend.hybrid_detection.load_saved_model",
+        lambda: (object(), object()),
+    )
+
+    monkeypatch.setattr(
+        "backend.hybrid_detection.predict_text",
+        lambda text, vectorizer, model: "Sensitive",
+    )
+
+    result = analyze_text("test prompt")
+
+    assert result["status"] == "success"
+    assert result["svm"] == "Sensitive"
+    assert result["final_classification"] == "Sensitive"
+    assert result["decision"] == "Block"
+
+
+def test_model_loading_failure_blocks_analysis(monkeypatch):
+    monkeypatch.setattr(
+        "backend.hybrid_detection.run_rule_based",
+        lambda text: {
+            "status": "Not Detected",
+            "checks": {},
+            "detected_types": [],
+        },
+    )
+
+    def fail_loading():
+        raise FileNotFoundError("Saved model files not found")
+
+    monkeypatch.setattr(
+        "backend.hybrid_detection.load_saved_model",
+        fail_loading,
+    )
+
+    result = analyze_text("What is a firewall?")
+
+    assert result["status"] == "error"
+    assert result["final_classification"] is None
+    assert result["decision"] == "Block"
+    assert result["error"][0]["detector"] == "svm"
