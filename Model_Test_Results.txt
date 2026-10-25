@@ -1,25 +1,31 @@
-Model Test Results
+Model Training and Evaluation Results
 
-Model: SVM
+Dataset Size: 1000 samples
+- Sensitive: 500
+- Not Sensitive: 500
 
-Dataset:
-500 Sensitive
-500 Not Sensitive
+Train/Test Split:
+- Training: 80%
+- Testing: 20%
 
-Training Split: 80%
-Testing Split: 20%
+Model:
+- Support Vector Machine (SVM)
+
+Evaluation Results:
 
 Accuracy: 99%
 
 Precision:
-Not Sensitive = 98%
-Sensitive = 100%
+- Sensitive: 100%
+- Not Sensitive: 99%
 
 Recall:
-Not Sensitive = 100%
-Sensitive = 98%
+- Sensitive: 99%
+- Not Sensitive: 100%
 
 F1-Score:
-Not Sensitive = 99%
-Sensitive = 99%
+- Sensitive: 99%
+- Not Sensitive: 100%
 
+Conclusion:
+The SVM classification model achieved excellent performance in distinguishing sensitive and non-sensitive text, with an overall accuracy of 99% on the testing dataset.
