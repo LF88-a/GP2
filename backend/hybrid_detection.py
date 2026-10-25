@@ -1,4 +1,3 @@
-
 """Hybrid Detection Engine: Rule-Based + SVM."""
 
 from .rules import (
@@ -10,6 +9,7 @@ from .rules import (
     detect_proximity,
 )
 from .behavioral_model import load_saved_model, predict_text
+from detection.policy_mapping import map_risk_to_action
 
 
 def run_rule_based(text):
@@ -62,22 +62,27 @@ def normalize_svm_result(svm_result):
     if not isinstance(svm_result, str):
         raise ValueError("Invalid SVM result")
 
-    result = svm_result.strip()
+    result = svm_result.strip().lower()
 
-    if result == "Sensitive":
+    if result == "sensitive":
         return "Sensitive"
 
-    if result in ("Not Sensitive", "Not_Sensitive", "Normal"):
+    if result in ("not sensitive", "not_sensitive", "normal"):
         return "Not Sensitive"
 
     raise ValueError("Invalid SVM label")
 
 
 def combine_detection_results(rule_result, svm_result):
-    """Combine both detector results using conservative OR logic."""
+    """
+    Combine Rule-Based and SVM results.
+    Apply configured policy actions within Hybrid Detection.
+    Invalid results fail safely with Block.
+    """
     try:
         rule_classification = normalize_rule_result(rule_result)
         svm_classification = normalize_svm_result(svm_result)
+
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         return {
             "status": "error",
@@ -100,12 +105,29 @@ def combine_detection_results(rule_result, svm_result):
         "Sensitive" if sensitive else "Not Sensitive"
     )
 
+    # Read the configured action from policy_actions.json.
+    try:
+        decision = map_risk_to_action(final_classification)
+
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        return {
+            "status": "error",
+            "rule_based": rule_classification,
+            "svm": svm_classification,
+            "final_classification": final_classification,
+            "decision": "Block",
+            "error": {
+                "type": type(exc).__name__,
+                "message": "Policy mapping failed",
+            },
+        }
+
     return {
         "status": "success",
         "rule_based": rule_classification,
         "svm": svm_classification,
         "final_classification": final_classification,
-        "decision": "Block" if sensitive else "Allow",
+        "decision": decision,
         "error": None,
     }
 
@@ -146,6 +168,7 @@ def analyze_text(text, vectorizer=None, model=None):
             vectorizer, model = load_saved_model()
 
         svm_result = predict_text(text, vectorizer, model)
+
     except Exception as exc:
         errors.append({
             "detector": "svm",
@@ -165,6 +188,7 @@ def analyze_text(text, vectorizer=None, model=None):
 
     result = combine_detection_results(rule_details, svm_result)
 
-    # Preserve the Rule-Based details, including which checks matched.
+    # Preserve detailed Rule-Based results.
     result["rule_based_details"] = rule_details
+
     return result

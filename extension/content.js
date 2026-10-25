@@ -1,4 +1,3 @@
-
 console.log("Shadow Prompt Detector: Extension is active!");
 
 const adapter = chatgptAdapter;
@@ -10,9 +9,6 @@ let analysisInProgress = false;
 let replayButton = null;
 let bypassNextSubmit = false;
 
-// After a blocked file attempt, require its removal before retrying.
-// This prevents clearing our tracking state from accidentally bypassing
-// a file that is still attached in ChatGPT.
 let attachmentResetRequired = false;
 let blockedFileNames = [];
 
@@ -211,7 +207,6 @@ function setPendingFiles(files, source = "unknown") {
 
 function clearPendingFiles(reason) {
     pendingFiles = [];
-
     console.log("Cleared tracked files:", reason);
 }
 
@@ -232,13 +227,37 @@ function lockAfterFileBlock(files, reason) {
 
     if (names.length > 0) {
         attachmentResetRequired = true;
-        blockedFileNames = names;
+        blockedFileNames = [...new Set(names)];
 
         console.warn(
             "Attachment removal is required before retrying:",
             blockedFileNames
         );
     }
+}
+
+// Find whether a button is associated with a blocked file.
+// ChatGPT's attachment remove button may have no useful label.
+function getBlockedAttachmentContainer(button) {
+    if (!(button instanceof HTMLButtonElement)) return null;
+
+    let current = button;
+
+    for (let level = 0; current && level < 7; level++) {
+        const text = current.textContent || "";
+
+        const containsBlockedName = blockedFileNames.some(name =>
+            name && text.includes(name)
+        );
+
+        if (containsBlockedName) {
+            return current;
+        }
+
+        current = current.parentElement;
+    }
+
+    return null;
 }
 
 function isAttachmentRemoveControl(button) {
@@ -254,27 +273,16 @@ function isAttachmentRemoveControl(button) {
         .toLowerCase();
 
     const looksLikeRemove =
-        /remove|delete|discard/.test(label);
+        /remove|delete|discard|close|إزالة|حذف|مسح|إغلاق/.test(label);
 
-    const identifiesAttachment =
-        /file|attachment|image|document|upload/.test(label) ||
-        /remove-attachment/.test(label);
-
-    if (looksLikeRemove && identifiesAttachment) {
+    // Best case: the button explicitly identifies itself as removal.
+    if (looksLikeRemove) {
         return true;
     }
 
-    // Some interfaces use a generic remove button near the filename.
-    if (attachmentResetRequired && looksLikeRemove) {
-        const container = button.parentElement?.parentElement;
-        const containerText = container?.textContent || "";
-
-        return blockedFileNames.some(name =>
-            containerText.includes(name)
-        );
-    }
-
-    return false;
+    // Fallback: the button belongs to the attachment container
+    // that contains the exact blocked filename.
+    return Boolean(getBlockedAttachmentContainer(button));
 }
 
 // =====================================================
@@ -293,13 +301,24 @@ async function encryptPromptForBackend(prompt) {
 async function encryptFileForBackend(file) {
     const encrypted = await encryptFile(file);
 
+    const encryptedFile =
+        encrypted.encrypted_file ??
+        encrypted.encrypted_content ??
+        encrypted.ciphertext;
+
+    if (!encryptedFile) {
+        throw new Error(
+            "File encryption did not return encrypted content."
+        );
+    }
+
     return {
         filename: file.name,
         mime_type: file.type || "application/octet-stream",
         size: file.size,
         encrypted_key: encrypted.encrypted_key,
         iv: encrypted.iv,
-        encrypted_file: encrypted.encrypted_content
+        encrypted_file: encryptedFile
     };
 }
 
@@ -310,7 +329,10 @@ async function encryptFileForBackend(file) {
 async function sendToBackend(payload) {
     console.log("Sending analysis request:", {
         type: payload.type,
-        filename: payload.filename || payload.file?.filename || null
+        topLevelKeys: Object.keys(payload),
+        filename: payload.filename || payload.file?.filename || null,
+        mime_type: payload.mime_type || payload.file?.mime_type || null,
+        fileKeys: payload.file ? Object.keys(payload.file) : []
     });
 
     const response = await fetch(BACKEND_URL, {
@@ -333,6 +355,24 @@ async function sendToBackend(payload) {
 
     console.log("Backend HTTP status:", response.status);
     console.log("Backend response:", result);
+
+    if (response.status === 422) {
+        console.error(
+            "422 validation details:",
+            JSON.stringify(result?.detail ?? result, null, 2)
+        );
+
+        console.error(
+            "422 request structure:",
+            JSON.stringify({
+                type: payload.type,
+                topLevelKeys: Object.keys(payload),
+                fileKeys: payload.file ? Object.keys(payload.file) : [],
+                filename: payload.filename || payload.file?.filename || null,
+                mime_type: payload.mime_type || payload.file?.mime_type || null
+            }, null, 2)
+        );
+    }
 
     if (!response.ok) {
         throw new Error(`Backend returned HTTP ${response.status}`);
@@ -357,7 +397,6 @@ async function analyzeSubmission(prompt, files) {
         throw new Error("Multiple attachments are not supported.");
     }
 
-    // Prompt + current file
     if (cleanPrompt && currentFiles.length === 1) {
         const encryptedPrompt =
             await encryptPromptForBackend(cleanPrompt);
@@ -374,7 +413,6 @@ async function analyzeSubmission(prompt, files) {
         });
     }
 
-    // Prompt only
     if (cleanPrompt) {
         const payload =
             await encryptPromptForBackend(cleanPrompt);
@@ -382,7 +420,6 @@ async function analyzeSubmission(prompt, files) {
         return sendToBackend(payload);
     }
 
-    // File only
     const encryptedFile =
         await encryptFileForBackend(currentFiles[0]);
 
@@ -399,16 +436,15 @@ async function analyzeSubmission(prompt, files) {
 async function enforcePolicy(prompt, files, button) {
     if (analysisInProgress) {
         notifyUser(
-            "جاري فحص الرسالة، انتظري حتى ينتهي التحليل.",
+            "Your message is being scanned. Please wait.",
             "info"
         );
         return;
     }
 
-    // Do not let an unverified attachment bypass the scanner.
     if (attachmentResetRequired) {
         notifyUser(
-            "تم منع المحاولة السابقة. أزيلي الملف المرفق المحظور من المحادثة أولًا، ثم أرسلي رسالتك.",
+            "Please remove the blocked attachment from the conversation before trying again.",
             "error"
         );
         return;
@@ -416,12 +452,14 @@ async function enforcePolicy(prompt, files, button) {
 
     analysisInProgress = true;
 
-    // Freeze the files for this analysis attempt.
     const filesForThisAttempt = Array.from(files || []);
     const promptForThisAttempt = String(prompt || "").trim();
 
     try {
-        notifyUser("جاري فحص الرسالة قبل الإرسال...", "info");
+        notifyUser(
+            "Scanning your message before sending...",
+            "info"
+        );
 
         const result = await analyzeSubmission(
             promptForThisAttempt,
@@ -455,7 +493,7 @@ async function enforcePolicy(prompt, files, button) {
             .toLowerCase()
             .replace(/[\s_-]+/g, "");
 
-        // Fail closed on every unsuccessful analysis.
+        // Fail closed if analysis did not succeed.
         if (status !== "success") {
             console.warn(
                 "Submission blocked: analysis was unsuccessful.",
@@ -468,7 +506,7 @@ async function enforcePolicy(prompt, files, button) {
             );
 
             notifyUser(
-                "فشل التحليل. تم منع الإرسال احتياطيًا.",
+                "Analysis failed. Sending was blocked for your protection.",
                 "error"
             );
             return;
@@ -505,8 +543,8 @@ async function enforcePolicy(prompt, files, button) {
 
             notifyUser(
                 decision === "block" || decision === "warn"
-                    ? "تم منع الإرسال بسبب سياسة الأمان."
-                    : "تم منع الإرسال لأن نتيجة الفحص ليست آمنة أو أن قرار الباك إند غير واضح.",
+                    ? "Sending blocked by security policy."
+                    : "Sending blocked because the security result is unsafe or unclear.",
                 "error"
             );
             return;
@@ -523,14 +561,14 @@ async function enforcePolicy(prompt, files, button) {
             );
 
             notifyUser(
-                "تعذر العثور على زر الإرسال.",
+                "Unable to find the Send button.",
                 "error"
             );
             return;
         }
 
         notifyUser(
-            "اجتازت الرسالة الفحص، جارٍ السماح بالإرسال.",
+            "Your message passed the security check. Sending now.",
             "success"
         );
 
@@ -539,11 +577,9 @@ async function enforcePolicy(prompt, files, button) {
 
         button.click();
 
-        // The current submission has been approved. Clear its local state.
         clearPendingFiles("submission allowed");
         latestPrompt = "";
 
-        // Keep the replay bypass brief.
         setTimeout(() => {
             bypassNextSubmit = false;
             replayButton = null;
@@ -552,14 +588,13 @@ async function enforcePolicy(prompt, files, button) {
     } catch (error) {
         console.error("Policy enforcement failed:", error);
 
-        // If a file was involved, require removal before another attempt.
         lockAfterFileBlock(
             filesForThisAttempt,
             "analysis or connection failed"
         );
 
         notifyUser(
-            "فشل التحليل أو الاتصال. تم منع الإرسال احتياطيًا.",
+            "Analysis or connection failed. Sending was blocked for your protection.",
             "error"
         );
     } finally {
@@ -578,7 +613,7 @@ document.addEventListener("input", event => {
 }, true);
 
 // =====================================================
-// Track attachment removal
+// Track attachment removal — improved
 // =====================================================
 
 document.addEventListener("click", event => {
@@ -588,15 +623,50 @@ document.addEventListener("click", event => {
 
     const button = target.closest("button");
 
-    if (!button || !isAttachmentRemoveControl(button)) {
-        return;
-    }
+    if (!button) return;
 
-    // A removal action is only accepted when it identifies the blocked
-    // attachment, or when the UI exposes an explicit attachment-removal control.
     if (attachmentResetRequired) {
-        resetAttachmentLock("attachment remove control clicked");
-    } else {
+        const attachmentContainer =
+            getBlockedAttachmentContainer(button);
+
+        // Reset only when the clicked button belongs to the
+        // blocked file's container and appears to remove it.
+        if (
+            attachmentContainer &&
+            isAttachmentRemoveControl(button)
+        ) {
+            setTimeout(() => {
+                // Check the old container after ChatGPT updates the UI.
+                // If it still contains the blocked filename, keep the lock.
+                const oldContainerText =
+                    attachmentContainer.isConnected
+                        ? attachmentContainer.textContent || ""
+                        : "";
+
+                const blockedNameStillInOldContainer =
+                    blockedFileNames.some(name =>
+                        name && oldContainerText.includes(name)
+                    );
+
+                if (!blockedNameStillInOldContainer) {
+                    resetAttachmentLock(
+                        "blocked attachment removal detected"
+                    );
+
+                    notifyUser(
+                        "Attachment removed. You can try again.",
+                        "success"
+                    );
+                } else {
+                    console.log(
+                        "Blocked attachment is still present; lock remains active."
+                    );
+                }
+            }, 300);
+
+            return;
+        }
+    } else if (isAttachmentRemoveControl(button)) {
         clearPendingFiles("attachment remove control clicked");
     }
 }, true);
@@ -698,11 +768,9 @@ document.addEventListener("change", event => {
 
     const selectedFiles = Array.from(target.files || []);
 
-    // Do not silently unlock a blocked attachment just because another
-    // file picker was used. First remove the blocked attachment in the UI.
     if (attachmentResetRequired) {
         notifyUser(
-            "أزيلي المرفق المحظور من المحادثة قبل اختيار ملف آخر.",
+            "Please remove the blocked attachment before selecting another file.",
             "error"
         );
         return;
@@ -737,7 +805,7 @@ document.addEventListener("drop", event => {
 
     if (attachmentResetRequired) {
         notifyUser(
-            "أزيلي المرفق المحظور من المحادثة قبل إضافة ملف آخر.",
+            "Please remove the blocked attachment before adding another file.",
             "error"
         );
         return;
