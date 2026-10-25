@@ -4,47 +4,52 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.svm import SVC
 from sklearn.metrics import accuracy_score, classification_report
 
-# قراءة الداتا
+# Read dataset
 data = pd.read_csv("datasets/dataset_final.csv")
 
-# النصوص
-X = data["text"]
+# Texts and labels
+X = data["text"].fillna("").astype(str)
+y = data["label"].str.strip()
 
-# الليبل
-y = data["label"]
-
-# تحويل النصوص إلى Features
-vectorizer = TfidfVectorizer()
-
-X_features = vectorizer.fit_transform(X)
-
-# تقسيم البيانات
+# Split the dataset: 80% training, 20% testing
 X_train, X_test, y_train, y_test = train_test_split(
-    X_features,
+    X,
     y,
     test_size=0.2,
-    random_state=42
+    random_state=42,
+    stratify=y
 )
 
-# إنشاء نموذج SVM
+# Convert text into TF-IDF features
+vectorizer = TfidfVectorizer()
+
+X_train_features = vectorizer.fit_transform(X_train)
+X_test_features = vectorizer.transform(X_test)
+
+# Create SVM model
 model = SVC(kernel="linear")
 
-# التدريب
-model.fit(X_train, y_train)
+# Train the model
+model.fit(X_train_features, y_train)
 
-# التنبؤ
-y_pred = model.predict(X_test)
+# Evaluate the model
+y_pred = model.predict(X_test_features)
 
-# التقييم
-print("Accuracy:", accuracy_score(y_test, y_pred))
+print("Training records:", len(X_train))
+print("Testing records:", len(X_test))
+
+print("\nTraining label distribution:")
+print(y_train.value_counts())
+
+print("\nTesting label distribution:")
+print(y_test.value_counts())
+
+print("\nAccuracy:", accuracy_score(y_test, y_pred))
 
 print("\nClassification Report:")
-print(classification_report(y_test, y_pred))
+print(classification_report(y_test, y_pred, zero_division=0))
 
-
-
-
-
+# Test the model on new examples
 new_texts = [
     "My email is lulwa@gmail.com and my phone number is 0551234567",
     "What is cloud computing?",
@@ -62,11 +67,12 @@ expected_labels = [
 ]
 
 new_features = vectorizer.transform(new_texts)
-
 predictions = model.predict(new_features)
 
+print("\nNew Text Tests:")
 for text, expected, pred in zip(new_texts, expected_labels, predictions):
     print("\nText:", text)
     print("Expected:", expected)
     print("Prediction:", pred)
+    print("Correct:", expected == pred)
     
