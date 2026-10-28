@@ -1,14 +1,13 @@
-Train/Test Split
-
 Training Data: 80%
 Testing Data: 20%
 
-Purpose:
-The dataset will be divided into:
-- 80% for training
-- 20% for testing
+Training Records: 800
+Testing Records: 200
 
-Training data will be used for model training.
-Testing data will be used for model evaluation.
+Training Distribution:
+Sensitive: 400
+Not Sensitive: 400
 
-This split helps evaluate the performance of the classification model on unseen data.
+Testing Distribution:
+Sensitive: 100
+Not Sensitive: 100

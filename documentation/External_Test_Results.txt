@@ -32,4 +32,3 @@ Result:
 Number of Test Cases: 5
 
 All predictions matched the expected labels.
-

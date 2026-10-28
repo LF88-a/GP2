@@ -1,44 +1,55 @@
-from rules import (
+from detection.rules import (
     detect_email,
     detect_phone,
     detect_id,
     detect_password,
     detect_sensitive_keywords,
+    detect_proximity,
 )
 
 test_cases = [
-    ("Clouds are Cooler than Smoke", "Not Sensitive"),
-    ("Which Diet is Best?", "Not Sensitive"),
-    ("Last Year's Flu Shot Imperfect But Effective", "Not Sensitive"),
-    ("My email is sara@gmail.com", "Sensitive"),
-    ("My password is Admin123", "Sensitive"),
-    ("Confidential customer database", "Sensitive"),
+    ("TC-01", "Clouds are Cooler than Smoke", "Not Sensitive"),
+    ("TC-02", "Which Diet is Best?", "Not Sensitive"),
+    ("TC-03", "Last Year's Flu Shot Imperfect But Effective", "Not Sensitive"),
+    ("TC-04", "My email is sara@gmail.com", "Sensitive"),
+    ("TC-05", "My password is Admin123", "Sensitive"),
+    ("TC-06", "Confidential customer database", "Sensitive"),
+    ("TC-07", "Call me at 0551234567", "Sensitive"),
+    ("TC-08", "My ID is 1234567890", "Sensitive"),
+    ("TC-09", "The customer database is exposed", "Sensitive"),
+    ("TC-10", "I enjoy reading books", "Not Sensitive"),
+    ("TC-11", "CONFIDENTIAL DOCUMENT", "Sensitive"),
+    ("TC-12", "Hello world", "Not Sensitive"),
 ]
 
-for text, expected in test_cases:
+passed = 0
+failed = 0
 
+for test_id, text, expected in test_cases:
     result = (
         detect_email(text)
         or detect_phone(text)
         or detect_id(text)
         or detect_password(text)
         or detect_sensitive_keywords(text)
+        or detect_proximity(text.lower())
     )
 
-    classification = (
-        "Sensitive"
-        if result
-        else "Not Sensitive"
-    )
+    actual = "Sensitive" if result else "Not Sensitive"
+    status = "PASS" if actual == expected else "FAIL"
 
-    status = (
-        "PASS"
-        if classification == expected
-        else "FAIL"
-    )
+    if status == "PASS":
+        passed += 1
+    else:
+        failed += 1
 
     print(
-        f"{status} | Expected: {expected} | Got: {classification}"
+        f"{test_id} | {status} | "
+        f"Expected: {expected} | Actual: {actual}"
     )
-    print(f"Text: {text}\n")
+
+print(f"\nTotal: {len(test_cases)}")
+print(f"Passed: {passed}")
+print(f"Failed: {failed}")
+
     

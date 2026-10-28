@@ -1,0 +1,19 @@
+Detection Test Results
+
+Email Detection: Working
+Test Output: True
+
+Phone Detection: Working
+Test Output: True
+
+ID Detection: Working
+Test Output: True
+
+Password Detection: Working
+Test Output: True
+
+Sensitive Keywords Detection: Working
+Test Output: True
+
+Proximity Detection: Working
+Test Output: True
