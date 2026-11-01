@@ -1,0 +1,22 @@
+text
+Backend Integration Workflow
+
+User Input
+↓
+Backend API
+↓
+Rule-Based Detection
+↓
+SVM Classification
+↓
+Hybrid Detection
+↓
+Risk Classification
+↓
+Decision Logic
+↓
+Allow / Block
+
+Result:
+The workflow was reviewed and verified from Backend API to final decision output.
+
