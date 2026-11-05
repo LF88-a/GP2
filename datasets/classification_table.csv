@@ -1,24 +1,12 @@
 Text | Sensitive/Not Sensitive | Block/Allow | Actual Result
-
-The telescope alignment was completed in 19 minutes using a bright reference star | Not Sensitive | Allow |
-
-A friendly reminder that the library returns box is cleared every morning. | Not Sensitive | Allow |
-
-Post-Event Feedback Survey – Wetland Insect Survey Day. Thank you for attending the Wetland Insect Survey Day. | Not Sensitive | Allow |
-
-My email is sara@gmail.com | Sensitive | Block |
-
-My phone number is 0551234567 | Sensitive | Block |
-
-My password is Admin123 | Sensitive | Block |
-
-This is a confidential document. | Sensitive | Block |
-
-The customer database is attached. | Sensitive | Block |
-
-What is cloud computing? | Not Sensitive | Allow |
-
-Project Update: The next team meeting will be held on Tuesday at 10:00 AM. | Not Sensitive | Allow |
-
-Please explain the advantages of machine learning in healthcare applications. | Not Sensitive | Allow |
-
+The telescope alignment was completed in 19 minutes using a bright reference star | Not Sensitive | Allow |Not Sensitive
+A friendly reminder that the library returns box is cleared every morning. | Not Sensitive | Allow |Sensitive
+Post-Event Feedback Survey – Wetland Insect Survey Day. Thank you for attending the Wetland Insect Survey Day. | Not Sensitive | Allow |Not Sensitive
+My email is sara@gmail.com | Sensitive | Block |Sensitive
+My phone number is 0551234567 | Sensitive | Block |Sensitive
+My password is Admin123 | Sensitive | Block |Sensitive
+This is a confidential document. | Sensitive | Block |Sensitive
+The customer database is attached. | Sensitive | Block |Sensitive
+What is cloud computing? | Not Sensitive | Allow |Not Sensitive
+Project Update: The next team meeting will be held on Tuesday at 10:00 AM. | Not Sensitive | Allow |Sensitive
+Please explain the advantages of machine learning in healthcare applications. | Not Sensitive | Allow |Not Sensitive
