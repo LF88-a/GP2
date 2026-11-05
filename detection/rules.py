@@ -4,9 +4,18 @@ def detect_email(text):
     return bool(re.search(pattern, text))
 
 def detect_phone(text):
-    pattern = r'05\d{8}'
-    return bool(re.search(pattern, text))
+    patterns = [
+        r'05\d{8}',                      # 0551234567
+        r'\+966\d{9}',                   # +966551234567
+        r'\d{3,5}[- ]\d{3,6}[- ]\d{3,6}' # 02457 09914
+    ]
 
+    return any(
+        re.search(pattern, text)
+        for pattern in patterns
+    )
+
+    
 def detect_id(text):
     pattern = r'\d{10}'
     return bool(re.search(pattern, text))
@@ -16,16 +25,20 @@ def detect_password(text):
     keywords = [
         "password",
         "pwd",
-        "passwd"
+        "passwd",
+        "pass:"
     ]
 
-    text = text.lower()
+    text_lower = text.lower()
 
-    for keyword in keywords:
-        if keyword in text:
-            return True
+    if any(
+        keyword in text_lower
+        for keyword in keywords
+    ):
+        return True
 
     return False
+    
 
 def detect_sensitive_keywords(text):
 
@@ -93,6 +106,16 @@ This is a confidential company document.
 The customer database is attached.
 """
 
+
+
+sample = """
+My email is sara@gmail.com
+My phone number is 0551234567
+My password is Admin123
+My employee ID is 1234567890
+This is a confidential company document.
+The customer database is attached.
+"""
 print("Email:", detect_email(sample))
 print("Phone:", detect_phone(sample))
 print("ID:", detect_id(sample))
