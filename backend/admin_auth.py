@@ -6,7 +6,9 @@ import jwt
 from pwdlib import PasswordHash
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from dotenv import load_dotenv
 
+load_dotenv()
 
 JWT_SECRET = os.getenv("ADMIN_JWT_SECRET")
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME")

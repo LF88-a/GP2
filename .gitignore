@@ -1,0 +1,8 @@
+﻿backend/keys/*.pem
+.env
+# Local database
+backend/activity.db
+
+# Python cache
+__pycache__/
+*.pyc
