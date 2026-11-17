@@ -1,0 +1,8 @@
+{
+  "Not Sensitive": {
+    "action": "Allow"
+  },
+  "Sensitive": {
+    "action": "Block"
+  }
+}

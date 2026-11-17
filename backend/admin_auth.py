@@ -1,7 +1,8 @@
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
-
+from dotenv import load_dotenv
+load_dotenv()
 import jwt
 from pwdlib import PasswordHash
 from fastapi import Depends, HTTPException
