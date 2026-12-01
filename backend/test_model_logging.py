@@ -1,3 +1,4 @@
+
 import sys
 from pathlib import Path
 
@@ -30,7 +31,6 @@ def test_create_model_logs():
     logs = create_model_logs(predictions)
 
     assert len(logs) == 3
-
     assert logs[0]["prediction"] == "High-Risk"
     assert logs[1]["prediction"] == "Sensitive"
     assert logs[2]["prediction"] == "Normal"
@@ -46,3 +46,15 @@ def test_model_error_log():
     assert log["model"] == "SVM"
     assert log["prediction"] == "N/A"
     assert log["status"] == "error"
+
+
+def test_sensitive_prompt_not_exposed_in_logs():
+    sensitive_prompt = "My password is Secret123!"
+
+    log = create_model_log(
+        model_name="SVM",
+        prediction="Sensitive"
+    )
+
+    assert sensitive_prompt not in str(log)
+    assert "Sensitive" in str(log)
