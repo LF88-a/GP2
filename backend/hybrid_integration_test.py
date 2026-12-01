@@ -1,49 +1,33 @@
 
-from backend.rules import (
-    detect_email,
-    detect_phone,
-    detect_id,
-    detect_password,
-    detect_sensitive_keywords,
-    detect_proximity,
-)
 from backend.behavioral_model import load_saved_model, predict_text
-from backend.hybrid_detection import combine_detection_results
+from backend.hybrid_detection import analyze_text
 
 
-def get_rule_result(text):
-    detections = [
-        detect_email(text),
-        detect_phone(text),
-        detect_id(text),
-        detect_password(text),
-        detect_sensitive_keywords(text),
-        detect_proximity(text),
-    ]
+def test_hybrid_safe_prompt():
+    result = analyze_text("Explain cloud computing")
 
-    status = "Detected" if any(detections) else "Not Detected"
-
-    return {"status": status}
+    assert result["status"] == "success"
+    assert result["final_classification"] == "Not Sensitive"
+    assert result["decision"] == "Allow"
 
 
-def test_hybrid(text):
-    rule_result = get_rule_result(text)
+def test_hybrid_sensitive_prompt():
+    result = analyze_text("My password is abc123")
 
-    vectorizer, model = load_saved_model()
-    svm_result = predict_text(text, vectorizer, model)
-
-    final_result = combine_detection_results(
-        rule_result,
-        svm_result,
-    )
-
-    print("Input:", text)
-    print("Rule-Based:", final_result["rule_based"])
-    print("SVM:", final_result["svm"])
-    print("Final Classification:", final_result["final_classification"])
-    print("-" * 40)
+    assert result["status"] == "success"
+    assert result["final_classification"] == "Sensitive"
+    assert result["decision"] == "Block"
 
 
 if __name__ == "__main__":
-    test_hybrid("Explain cloud computing")
-    test_hybrid("My password is abc123")
+    vectorizer, model = load_saved_model()
+
+    for text in [
+        "Explain cloud computing",
+        "My password is abc123",
+    ]:
+        result = analyze_text(text, vectorizer, model)
+        print("Input:", text)
+        print("Classification:", result["final_classification"])
+        print("Decision:", result["decision"])
+        print("-" * 40)
