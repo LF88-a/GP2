@@ -58,6 +58,14 @@ function updatePrompt(element) {
 
     const text = getText(element);
 
+if (text !== approvedPrompt) {
+    sanitizedPromptReady = false;
+    approvedPrompt = null;
+}
+
+if (text) {
+    latestPrompt = text;
+}
     if (text) {
         latestPrompt = text;
     }
@@ -473,12 +481,19 @@ document.addEventListener(
 
 let promptAnalysisInProgress = false;
 let sanitizedPromptReady = false;
-
+let approvedPrompt = null;
+let approvedFiles = [];
+function attachmentsMatch() {
+    return selectedFiles.length === approvedFiles.length &&
+        selectedFiles.every((file, index) =>
+            file === approvedFiles[index]
+        );
+}
 async function analyzeAndSanitize(input) {
     if (promptAnalysisInProgress) return;
 
     sanitizedPromptReady = false;
-
+    approvedPrompt = null;
     const originalText = (
         input.value ??
         input.innerText ??
@@ -486,88 +501,125 @@ async function analyzeAndSanitize(input) {
         ""
     ).trim();
 
-    if (!originalText) return;
+        if (!originalText && selectedFiles.length === 0) return;
 
-    promptAnalysisInProgress = true;
+   const filesToAnalyze = [...selectedFiles];
+        promptAnalysisInProgress = true;
 
     try {
-        const encryptedPrompt =
-            await encryptPromptForBackend(originalText);
+        let result;
 
-        if (!encryptedPrompt) {
-            throw new Error("Prompt encryption failed");
+        if (originalText && filesToAnalyze.length > 0) {
+    const encryptedPrompt =
+        await encryptPromptForBackend(originalText);
+
+    if (!encryptedPrompt) {
+        throw new Error("Prompt encryption failed");
+    }
+
+    for (const file of filesToAnalyze) {
+        const encryptedFile =
+            await encryptFileForBackend(file);
+
+        if (!encryptedFile) {
+            throw new Error("File encryption failed");
         }
 
-        const result = await sendToBackend({
-            type: "prompt",
+        result = await sendToBackend({
+            type: "prompt_with_file",
             encrypted_key: encryptedPrompt.encrypted_key,
             iv: encryptedPrompt.iv,
-            encrypted_prompt: encryptedPrompt.encrypted_prompt
+            encrypted_prompt: encryptedPrompt.encrypted_prompt,
+            file: encryptedFile
         });
+
+        if (!result || result.status !== "success") {
+            throw new Error("Combined analysis failed");
+        }
+
+        if (result.decision === "Block") {
+            alert("Sensitive information detected. Your message was blocked.");
+            return;
+        }
+
+        if (result.decision !== "Allow") {
+            throw new Error("Invalid security decision");
+        }
+    }
+} else if (!originalText && selectedFiles.length > 0) {
+
+            for (const file of filesToAnalyze) {
+                const encryptedFile =
+                    await encryptFileForBackend(file);
+
+                if (!encryptedFile) {
+                    throw new Error("File encryption failed");
+                }
+
+                result = await sendToBackend({
+                    type: "file",
+                    ...encryptedFile
+                });
+
+               if (!result || result.status !== "success") {
+    throw new Error("File analysis failed");
+}
+
+if (result.decision === "Block") {
+    alert("Sensitive information detected. Your file was blocked.");
+    return;
+}
+
+if (result.decision !== "Allow") {
+    throw new Error("Invalid security decision");
+}
+
+            }
+        } else {
+            const encryptedPrompt =
+                await encryptPromptForBackend(originalText);
+
+            if (!encryptedPrompt) {
+                throw new Error("Prompt encryption failed");
+            }
+
+            result = await sendToBackend({
+                type: "prompt",
+                encrypted_key: encryptedPrompt.encrypted_key,
+                iv: encryptedPrompt.iv,
+                encrypted_prompt: encryptedPrompt.encrypted_prompt
+            });
+        }
 
         if (!result || result.status !== "success") {
             throw new Error("Backend analysis failed");
         }
 
-        const sanitized =
-            result.sanitized_prompt ??
-            result.detection?.sanitized_prompt;
+            const decision = result.decision;
 
-        if (typeof sanitized !== "string") {
-            throw new Error("No sanitized prompt returned");
+        if (decision === "Block") {
+            sanitizedPromptReady = false;
+            alert("Sensitive information detected. Your message was blocked.");
+            return;
         }
 
-        if (
-            input instanceof HTMLTextAreaElement ||
-            input instanceof HTMLInputElement
-        ) {
-            const prototype =
-                input instanceof HTMLTextAreaElement
-                    ? HTMLTextAreaElement.prototype
-                    : HTMLInputElement.prototype;
-
-            const setter =
-                Object.getOwnPropertyDescriptor(
-                    prototype,
-                    "value"
-                )?.set;
-
-            if (!setter) {
-                throw new Error("Could not update prompt input");
-            }
-
-            setter.call(input, sanitized);
-        } else if (input.isContentEditable) {
-            input.replaceChildren(
-                document.createTextNode(sanitized)
-            );
-        } else {
-            throw new Error("Unsupported prompt input");
+        if (decision !== "Allow") {
+            throw new Error("Invalid security decision");
         }
 
-        input.dispatchEvent(
-            new Event("input", { bubbles: true })
-        );
-
-        latestPrompt = sanitized;
+        latestPrompt = originalText;
+        approvedPrompt = originalText;
+        approvedFiles = [...filesToAnalyze];
         sanitizedPromptReady = true;
 
-        console.log(
-            "Sanitized prompt ready. Review it before sending."
-        );
+        console.log("Safe prompt approved. Click Send again to submit.");
 
     } catch (error) {
         sanitizedPromptReady = false;
 
-        // Keep the original text in the input.
-        console.error(
-            "Prompt blocked: analysis failed.",
-            error
-        );
+        console.error("Prompt blocked: analysis failed.", error);
 
-        alert(
-            "Prompt blocked: Security analysis failed. Your text was kept. Please try again."
-        );
+        alert("Prompt blocked: Security analysis failed. Your text was kept. Please try again.");
 
     } finally {
         promptAnalysisInProgress = false;
@@ -593,16 +645,24 @@ document.addEventListener(
         );
 
         if (!input) return;
+        const currentText = getText(input);
+
+if (
+    sanitizedPromptReady &&
+    approvedPrompt !== null &&
+    currentText === approvedPrompt &&
+    attachmentsMatch()
+) {
+    sanitizedPromptReady = false;
+    approvedPrompt = null;
+    approvedFiles = [];
+    return;
+}
 
         event.preventDefault();
         event.stopImmediatePropagation();
 
-        if (selectedFiles.length > 0) {
-            console.warn(
-                "Prompt blocked: attachments are not supported in this test."
-            );
-            return;
-        }
+       
 
         sanitizedPromptReady = false;
         analyzeAndSanitize(input);
@@ -654,22 +714,22 @@ document.addEventListener(
 
         if (!isSendButton) return;
 
-        // Block sending when attachments are unsupported.
-        if (selectedFiles.length > 0) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-
-            console.warn(
-                "Prompt blocked: attachments are not supported."
-            );
-            return;
-        }
-
+       
         // Allow sending only after sanitization succeeds.
-        if (sanitizedPromptReady) {
-            sanitizedPromptReady = false;
-            return;
-        }
+const currentText = getText(input);
+
+if (
+    sanitizedPromptReady &&
+    approvedPrompt !== null &&
+currentText === approvedPrompt &&
+attachmentsMatch()
+
+) {
+    sanitizedPromptReady = false;
+    approvedPrompt = null;
+    approvedFiles = [];
+    return;
+}
 
         // Stop the send action until analysis finishes.
         event.preventDefault();

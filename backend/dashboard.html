@@ -36,15 +36,17 @@
             line-height: 1.5;
             margin-bottom: 40px;
         }
+  .nav-item {
+    display: block;
+    padding: 13px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #cbd5e1;
+    text-decoration: none;
+}
+        
 
-        .nav-item {
-            padding: 13px;
-            border-radius: 8px;
-            margin-bottom: 8px;
-            color: #cbd5e1;
-        }
-
-        .nav-item.active {
+        .nav-item.active{
             background: #1e3a5f;
             color: #93c5fd;
         }
@@ -214,11 +216,12 @@
             .brand {
                 margin-bottom: 14px;
             }
-
-            .nav-item {
-                display: inline-block;
-                margin-bottom: 0;
-            }
+     .nav-item {
+         display: block;
+         margin-bottom: 0;
+         text-decoration: none;
+        
+        }
         }
     </style>
 </head>
@@ -228,10 +231,10 @@
 
     <aside class="sidebar">
         <div class="brand">SHADOW PROMPT<br>DETECTOR</div>
-        <div class="nav-item active">Dashboard</div>
-        <div class="nav-item">Activity Logs</div>
-        <div class="nav-item">Reports</div>
-        <div class="nav-item">Access Control</div>
+        <a class="nav-item active" href="#dashboard-section">Dashboard</a>
+        <a class="nav-item" href="#activity-section">Activity Logs</a>
+        <a class="nav-item" href="#reports-section">Reports</a>
+        
     </aside>
 
     <main class="main">
@@ -243,7 +246,7 @@
             <div class="status">● Admin Dashboard</div>
         </header>
 
-        <section class="cards">
+        <section class="cards" id="dashboard-section">
             <div class="card">
                 <div class="card-label">Total Activities Loaded</div>
                 <div class="number blue" id="total">—</div>
@@ -260,7 +263,7 @@
             </div>
         </section>
 
-        <section class="panel">
+        <section class="panel"id="activity-section" >
             <div class="panel-heading">
                 <h2>Activity Logs</h2>
                 <button onclick="loadDashboard()">Refresh Logs</button>
@@ -275,6 +278,7 @@
                     <thead>
                         <tr>
                             <th>ID</th>
+                            <th>User ID</th>
                             <th>Time (UTC)</th>
                             <th>Event Type</th>
                             <th>Classification</th>
@@ -293,7 +297,7 @@
             <div id="message"></div>
         </section>
 
-        <section class="panel">
+        <section class="panel"id="reports-section" >
             <div class="panel-heading">
                 <h2>Reports</h2>
             </div>
@@ -307,17 +311,22 @@
 
 <script>
     let activityLogs = [];
+  document.addEventListener("DOMContentLoaded", loadDashboard);  
 
     async function loadDashboard() {
-        const token = prompt("Enter your admin access token:");
-        if (!token) return;
+       const token = sessionStorage.getItem("admin_token");
+
+if (!token) {
+    window.location.href = "/admin/login";
+    return;
+}
 
         const message = document.getElementById("message");
         message.textContent = "Loading activity logs...";
 
         try {
             const response = await fetch(
-                "http://127.0.0.1:8000/admin/dashboard?limit=100",
+                "/admin/dashboard?limit=100",
                 {
                     headers: {
                         "Authorization": "Bearer " + token
@@ -338,12 +347,12 @@
 
             document.getElementById("suspicious").textContent =
                 activityLogs.filter(
-                    item => item.classification === "suspicious"
+                    item => item.classification === "Sensitive"
                 ).length;
 
             document.getElementById("normal").textContent =
                 activityLogs.filter(
-                    item => item.classification === "normal"
+                    item => item.classification === "Not Sensitive"
                 ).length;
 
             const tbody = document.getElementById("logs");
@@ -352,7 +361,7 @@
             if (activityLogs.length === 0) {
                 const row = tbody.insertRow();
                 const cell = row.insertCell();
-                cell.colSpan = 6;
+                cell.colSpan = 7;
                 cell.textContent = "No activity records found.";
             } else {
                 activityLogs.forEach(item => {
@@ -360,6 +369,7 @@
 
                     [
                         item.id,
+                        item.user_id ?? "—",
                         item.event_time,
                         item.event_type,
                         item.classification,
@@ -368,7 +378,7 @@
                     ].forEach((value, index) => {
                         const cell = row.insertCell();
 
-                        if (index === 3) {
+                        if (index === 4) {
                             const tag = document.createElement("span");
                             tag.className = "tag " +
                                 (value === "suspicious"
@@ -395,7 +405,7 @@
         }
 
         const columns = [
-            "id", "event_time", "event_type",
+            "id", "user_id", "event_time", "event_type",
             "classification", "action", "filename", "details"
         ];
 

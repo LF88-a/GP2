@@ -7,12 +7,53 @@ DB_PATH = Path(__file__).resolve().parent / "activity.db"
 
 def get_connection():
     connection = sqlite3.connect(DB_PATH)
+    connection.execute("PRAGMA foreign_keys = ON")
     connection.row_factory = sqlite3.Row
     return connection
 
 
 def initialize_activity_store():
     with get_connection() as connection:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS admin_accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        columns = {
+            row[1]
+            for row in connection.execute(
+                "PRAGMA table_info(admin_accounts)"
+            ).fetchall()
+        }
+
+        if "full_name" not in columns:
+            connection.execute(
+                "ALTER TABLE admin_accounts ADD COLUMN full_name TEXT"
+            )
+
+        if "email" not in columns:
+            connection.execute(
+                "ALTER TABLE admin_accounts ADD COLUMN email TEXT"
+            )
+
+        connection.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_email
+            ON admin_accounts(email COLLATE NOCASE)
+        """)
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                user_id TEXT PRIMARY KEY,
+                username TEXT,
+                email TEXT,
+                role TEXT
+            )
+        """)
+
+
         connection.execute("""
             CREATE TABLE IF NOT EXISTS activity_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -21,10 +62,20 @@ def initialize_activity_store():
                 classification TEXT NOT NULL,
                 action TEXT NOT NULL,
                 filename TEXT,
-                details TEXT
+                details TEXT,
+                user_id TEXT REFERENCES users(user_id)
             )
         """)
+        columns = [
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(activity_logs)")
+        ]
 
+        if "user_id" not in columns:
+            connection.execute(
+                "ALTER TABLE activity_logs "
+                "ADD COLUMN user_id TEXT REFERENCES users(user_id)"
+            )
 
 def log_activity(
     event_type: str,
@@ -32,9 +83,16 @@ def log_activity(
     action: str,
     filename: str = None,
     details: str = None,
+    user_id: str = None,
 ):
     with get_connection() as connection:
-        connection.execute(
+            if user_id:
+             connection.execute(
+                "INSERT INTO users (user_id, role) VALUES (?, ?) "
+                "ON CONFLICT(user_id) DO NOTHING",
+                (user_id, "user"),
+            )
+            connection.execute(
             """
             INSERT INTO activity_logs (
                 event_time,
@@ -42,9 +100,11 @@ def log_activity(
                 classification,
                 action,
                 filename,
-                details
+                details,
+                user_id
+
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 datetime.now(timezone.utc).isoformat(),
@@ -53,6 +113,7 @@ def log_activity(
                 action,
                 filename,
                 details,
+                user_id,
             ),
         )
 
@@ -64,7 +125,7 @@ def get_activity_logs(limit: int = 100):
         rows = connection.execute(
             """
             SELECT id, event_time, event_type, classification,
-                   action, filename, details
+                   action, filename, details, user_id
             FROM activity_logs
             ORDER BY id DESC
             LIMIT ?
