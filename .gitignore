@@ -1,4 +1,18 @@
+﻿backend/keys/*.pem
 .env
+# Local database
+backend/activity.db
+
+# Python cache
 __pycache__/
 *.pyc
-backend/keys/private_key.pem
+
+/backend/activity_before_identity_backup.db
+/backend/activity_store_before_identity.py
+# Local backups
+*.bak
+*_backup.js
+*_before_*.py
+*_before_*.js
+*_before_*.html
+layla-local-changes.patch

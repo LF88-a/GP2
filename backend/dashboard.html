@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shadow Prompt Detector | Dashboard</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #0b1120;
+            color: #e5e7eb;
+        }
+
+        .layout {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: 230px;
+            background: #111827;
+            padding: 28px 18px;
+            border-right: 1px solid #263244;
+        }
+
+        .brand {
+            font-size: 19px;
+            font-weight: bold;
+            color: #60a5fa;
+            line-height: 1.5;
+            margin-bottom: 40px;
+        }
+  .nav-item {
+    display: block;
+    padding: 13px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    color: #cbd5e1;
+    text-decoration: none;
+}
+        
+
+        .nav-item.active{
+            background: #1e3a5f;
+            color: #93c5fd;
+        }
+
+        .main {
+            flex: 1;
+            padding: 32px;
+            min-width: 0;
+        }
+
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            font-size: 27px;
+        }
+
+        .muted {
+            color: #94a3b8;
+            font-size: 14px;
+        }
+
+        .status {
+            color: #86efac;
+            background: #143326;
+            padding: 9px 13px;
+            border-radius: 20px;
+            font-size: 13px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+            margin-bottom: 28px;
+        }
+
+        .card, .panel {
+            background: #111827;
+            border: 1px solid #263244;
+            border-radius: 12px;
+            padding: 22px;
+        }
+
+        .card-label {
+            color: #94a3b8;
+            font-size: 14px;
+            margin-bottom: 16px;
+        }
+
+        .number {
+            font-size: 30px;
+            font-weight: bold;
+        }
+
+        .blue { color: #60a5fa; }
+        .red { color: #f87171; }
+        .green { color: #4ade80; }
+
+        .panel {
+            margin-bottom: 24px;
+        }
+
+        .panel-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+
+        h2 {
+            font-size: 18px;
+            margin: 0;
+        }
+
+        button {
+            border: 0;
+            border-radius: 7px;
+            padding: 10px 15px;
+            background: #2563eb;
+            color: white;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 14px;
+        }
+
+        th, td {
+            padding: 15px 12px;
+            border-bottom: 1px solid #263244;
+            white-space: nowrap;
+        }
+
+        th {
+            color: #94a3b8;
+            font-weight: normal;
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 5px 9px;
+            border-radius: 12px;
+            font-size: 12px;
+        }
+
+        .suspicious {
+            color: #fca5a5;
+            background: #451a1a;
+        }
+
+        .normal {
+            color: #86efac;
+            background: #143326;
+        }
+
+        #message {
+            color: #94a3b8;
+            font-size: 14px;
+            margin-top: 12px;
+        }
+
+        @media (max-width: 800px) {
+            .sidebar {
+                width: 170px;
+            }
+
+            .main {
+                padding: 20px;
+            }
+
+            .cards {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 550px) {
+            .layout {
+                display: block;
+            }
+
+            .sidebar {
+                width: 100%;
+                padding: 16px;
+            }
+
+            .brand {
+                margin-bottom: 14px;
+            }
+     .nav-item {
+         display: block;
+         margin-bottom: 0;
+         text-decoration: none;
+        
+        }
+        }
+    </style>
+</head>
+
+<body>
+<div class="layout">
+
+    <aside class="sidebar">
+        <div class="brand">SHADOW PROMPT<br>DETECTOR</div>
+        <a class="nav-item active" href="#dashboard-section">Dashboard</a>
+        <a class="nav-item" href="#activity-section">Activity Logs</a>
+        <a class="nav-item" href="#reports-section">Reports</a>
+        
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1>Security Dashboard</h1>
+                <div class="muted">Monitor prompt and file analysis activity.</div>
+            </div>
+            <div class="status">● Admin Dashboard</div>
+        </header>
+
+        <section class="cards" id="dashboard-section">
+            <div class="card">
+                <div class="card-label">Total Activities Loaded</div>
+                <div class="number blue" id="total">—</div>
+            </div>
+
+            <div class="card">
+                <div class="card-label">Suspicious Activities</div>
+                <div class="number red" id="suspicious">—</div>
+            </div>
+
+            <div class="card">
+                <div class="card-label">Normal Activities</div>
+                <div class="number green" id="normal">—</div>
+            </div>
+        </section>
+
+        <section class="panel"id="activity-section" >
+            <div class="panel-heading">
+                <h2>Activity Logs</h2>
+                <button onclick="loadDashboard()">Refresh Logs</button>
+            </div>
+
+            <div class="muted">
+                Sign in through the API to load protected activity records.
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>User ID</th>
+                            <th>Time (UTC)</th>
+                            <th>Event Type</th>
+                            <th>Classification</th>
+                            <th>Action</th>
+                            <th>Filename</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logs">
+                        <tr>
+                            <td colspan="6">Sign in to load activity logs.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div id="message"></div>
+        </section>
+
+        <section class="panel"id="reports-section" >
+            <div class="panel-heading">
+                <h2>Reports</h2>
+            </div>
+            <p class="muted">
+                Export the currently loaded activity logs as a CSV report.
+            </p>
+            <button onclick="exportReport()">Export CSV Report</button>
+        </section>
+    </main>
+</div>
+
+<script>
+    let activityLogs = [];
+  document.addEventListener("DOMContentLoaded", loadDashboard);  
+
+    async function loadDashboard() {
+       const token = sessionStorage.getItem("admin_token");
+
+if (!token) {
+    window.location.href = "/admin/login";
+    return;
+}
+
+        const message = document.getElementById("message");
+        message.textContent = "Loading activity logs...";
+
+        try {
+            const response = await fetch(
+                "/admin/dashboard?limit=100",
+                {
+                    headers: {
+                        "Authorization": "Bearer " + token
+                    }
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.detail || "Unable to load dashboard");
+            }
+
+            activityLogs = data.activity_logs || [];
+
+            document.getElementById("total").textContent =
+                activityLogs.length;
+
+            document.getElementById("suspicious").textContent =
+                activityLogs.filter(
+                    item => item.classification === "Sensitive"
+                ).length;
+
+            document.getElementById("normal").textContent =
+                activityLogs.filter(
+                    item => item.classification === "Not Sensitive"
+                ).length;
+
+            const tbody = document.getElementById("logs");
+            tbody.replaceChildren();
+
+            if (activityLogs.length === 0) {
+                const row = tbody.insertRow();
+                const cell = row.insertCell();
+                cell.colSpan = 7;
+                cell.textContent = "No activity records found.";
+            } else {
+                activityLogs.forEach(item => {
+                    const row = tbody.insertRow();
+
+                    [
+                        item.id,
+                        item.user_id ?? "—",
+                        item.event_time,
+                        item.event_type,
+                        item.classification,
+                        item.action,
+                        item.filename || "—"
+                    ].forEach((value, index) => {
+                        const cell = row.insertCell();
+
+                        if (index === 4) {
+                            const tag = document.createElement("span");
+                            tag.className = "tag " +
+                                (value === "suspicious"
+                                    ? "suspicious" : "normal");
+                            tag.textContent = value;
+                            cell.appendChild(tag);
+                        } else {
+                            cell.textContent = value ?? "—";
+                        }
+                    });
+                });
+            }
+
+            message.textContent = "Dashboard loaded successfully.";
+        } catch (error) {
+            message.textContent = "Error: " + error.message;
+        }
+    }
+
+    function exportReport() {
+        if (activityLogs.length === 0) {
+            alert("Load activity logs before exporting a report.");
+            return;
+        }
+
+        const columns = [
+            "id", "user_id", "event_time", "event_type",
+            "classification", "action", "filename", "details"
+        ];
+
+        const escapeCSV = value =>
+            '"' + String(value ?? "").replace(/"/g, '""') + '"';
+
+        const csv = [
+            columns.join(","),
+            ...activityLogs.map(item =>
+                columns.map(key => escapeCSV(item[key])).join(",")
+            )
+        ].join("\r\n");
+
+        const blob = new Blob(["\uFEFF" + csv], {
+            type: "text/csv;charset=utf-8;"
+        });
+
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "shadow_prompt_activity_report.csv";
+        link.click();
+        URL.revokeObjectURL(url);
+    }
+</script>
+</body>
+</html>

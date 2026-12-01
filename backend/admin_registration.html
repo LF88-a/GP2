@@ -1,0 +1,388 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Registration | Shadow Prompt Detector</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #0b1120;
+            color: #e5e7eb;
+        }
+
+        .registration-card {
+            width: 100%;
+            max-width: 410px;
+            padding: 35px;
+            background: #111827;
+            border: 1px solid #263244;
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+        }
+
+        .brand {
+            margin-bottom: 10px;
+            color: #60a5fa;
+            font-size: 14px;
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+
+        h1 {
+            margin: 0 0 10px;
+            font-size: 27px;
+        }
+
+        .subtitle {
+            margin-bottom: 28px;
+            color: #94a3b8;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        label {
+            display: block;
+            margin: 18px 0 8px;
+            font-size: 14px;
+        }
+
+        input {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #374151;
+            border-radius: 8px;
+            outline: none;
+            background: #0b1120;
+            color: #e5e7eb;
+            font-size: 15px;
+        }
+
+        input:focus {
+            border-color: #60a5fa;
+        }
+
+        input::placeholder {
+            color: #64748b;
+        }
+
+        .password-wrapper {
+            position: relative;
+        }
+
+        .password-wrapper input {
+            padding-right: 50px;
+        }
+
+        .toggle-password {
+            position: absolute;
+            top: 50%;
+            right: 12px;
+            transform: translateY(-50%);
+            background: transparent;
+            border: none;
+            padding: 0;
+            color: #94a3b8;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+        }
+
+        .toggle-password:hover {
+            color: #60a5fa;
+        }
+
+        .toggle-password svg {
+            width: 19px;
+            height: 19px;
+        }
+
+        .register-btn {
+            width: 100%;
+            margin-top: 25px;
+            padding: 13px;
+            border: 0;
+            border-radius: 8px;
+            background: #2563eb;
+            color: white;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .register-btn:hover {
+            background: #1d4ed8;
+        }
+
+        .register-btn:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+
+        #message {
+            margin-top: 16px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .footer {
+            margin-top: 25px;
+            text-align: center;
+            color: #64748b;
+            font-size: 12px;
+        }
+
+        .back-link {
+            display: block;
+            text-align: center;
+            margin-top: 20px;
+            color: #60a5fa;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        button:focus-visible,
+        a:focus-visible {
+            outline: 2px solid #60a5fa;
+            outline-offset: 4px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="registration-card">
+
+        <div class="brand">SHADOW PROMPT DETECTOR</div>
+
+        <h1>Admin Registration</h1>
+
+        <p class="subtitle">
+            Create a new administrator account to access the system.
+        </p>
+
+        <form id="registrationForm">
+
+            <label for="fullName">Full Name</label>
+            <input
+                id="fullName"
+                name="full_name"
+                type="text"
+                placeholder="Enter your full name"
+                autocomplete="name"
+                required
+            >
+
+            <label for="email">Email Address</label>
+            <input
+                id="email"
+                name="email"
+                type="email"
+                placeholder="Enter your email"
+                autocomplete="email"
+                required
+            >
+
+            <label for="username">Username</label>
+            <input
+                id="username"
+                name="username"
+                type="text"
+                placeholder="Choose a username"
+                autocomplete="username"
+                required
+            >
+
+            <label for="password">Password</label>
+
+            <div class="password-wrapper">
+
+                <input
+                    id="password"
+                    name="password"
+                    type="password"
+                    placeholder="Enter a password"
+                    autocomplete="new-password"
+                    minlength="12"
+                    required
+                >
+
+                <button
+                    type="button"
+                    class="toggle-password"
+                    aria-label="Show password"
+                    aria-pressed="false"
+                    onclick="togglePassword('password', this)"
+                >
+                    <svg viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         aria-hidden="true">
+                        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                </button>
+
+            </div>
+
+            <label for="confirmPassword">Confirm Password</label>
+
+            <div class="password-wrapper">
+
+                <input
+                    id="confirmPassword"
+                    name="confirm_password"
+                    type="password"
+                    placeholder="Re-enter your password"
+                    autocomplete="new-password"
+                    minlength="12"
+                    required
+                >
+
+                <button
+                    type="button"
+                    class="toggle-password"
+                    aria-label="Show password"
+                    aria-pressed="false"
+                    onclick="togglePassword('confirmPassword', this)"
+                >
+                    <svg viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         aria-hidden="true">
+                        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                </button>
+
+            </div>
+
+            <button
+                id="registerButton"
+                type="submit"
+                class="register-btn"
+            >
+                Register Admin
+            </button>
+
+            <div id="message" role="status" aria-live="polite"></div>
+
+        </form>
+
+        <a href="login.html" class="back-link">
+            &larr; Back to Login
+        </a>
+
+        <div class="footer">
+            Authorized administrators only
+        </div>
+
+    </main>
+
+    <script>
+        function togglePassword(inputId, button) {
+            const input = document.getElementById(inputId);
+            const isHidden = input.type === "password";
+
+            input.type = isHidden ? "text" : "password";
+
+            button.setAttribute(
+                "aria-label",
+                isHidden ? "Hide password" : "Show password"
+            );
+
+            button.setAttribute(
+                "aria-pressed",
+                String(isHidden)
+            );
+
+            button.style.color =
+                isHidden ? "#60a5fa" : "#94a3b8";
+        }
+
+        const form = document.getElementById("registrationForm");
+        const message = document.getElementById("message");
+
+       
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+
+            const button = document.getElementById("registerButton");
+
+            const data = {
+                full_name: document.getElementById("fullName").value.trim(),
+                email: document.getElementById("email").value.trim(),
+                username: document.getElementById("username").value.trim(),
+                password: document.getElementById("password").value,
+                confirm_password: document.getElementById("confirmPassword").value
+            };
+
+            if (data.password !== data.confirm_password) {
+                message.style.color = "#f87171";
+                message.textContent = "Passwords do not match.";
+                return;
+            }
+
+            button.disabled = true;
+            message.style.color = "#94a3b8";
+            message.textContent = "Registering admin...";
+
+            try {
+                const response = await fetch("/admin/register", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    message.style.color = "#f87171";
+                    message.textContent =
+                        typeof result.detail === "string"
+                            ? result.detail
+                            : "Registration failed. Please check your information.";
+                    return;
+                }
+
+                message.style.color = "#4ade80";
+                message.textContent = "Admin registered successfully!";
+
+                form.reset();
+
+                setTimeout(() => {
+                    window.location.href = "/admin/login";
+                }, 1500);
+
+            } catch (error) {
+                message.style.color = "#f87171";
+                message.textContent = "Unable to connect to the server.";
+            } finally {
+                button.disabled = false;
+            }
+        });
+ 
+    </script>
+
+</body>
+</html>

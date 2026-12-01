@@ -1,0 +1,16 @@
+Risk Classification Logic
+
+Risk classification is based on:
+
+- Type of detected information.
+- Number of detected sensitive indicators.
+- Overall prompt context.
+
+Low Risk:
+No sensitive indicators detected.
+
+Medium Risk:
+A limited amount of sensitive information is detected.
+
+High Risk:
+Multiple sensitive indicators are detected or highly sensitive information is detected.

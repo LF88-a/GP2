@@ -3,7 +3,7 @@
   "name": "Shadow Prompt Detector",
   "version": "1.0.0",
   "description": "Detects prompts entered into supported GenAI websites.",
-  "permissions": [],
+  "permissions": ["storage"],
   "host_permissions": [
     "https://chatgpt.com/*",
     "https://chat.openai.com/*",

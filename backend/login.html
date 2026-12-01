@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Login | Shadow Prompt Detector</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #0b1120;
+            color: #e5e7eb;
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 410px;
+            padding: 35px;
+            background: #111827;
+            border: 1px solid #263244;
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+        }
+
+        .brand {
+            margin-bottom: 10px;
+            color: #60a5fa;
+            font-size: 14px;
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+
+        h1 {
+            margin: 0 0 10px;
+            font-size: 27px;
+        }
+
+        .subtitle {
+            margin-bottom: 28px;
+            color: #94a3b8;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        label {
+            display: block;
+            margin: 18px 0 8px;
+            font-size: 14px;
+        }
+
+        input {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #374151;
+            border-radius: 8px;
+            outline: none;
+            background: #0b1120;
+            color: #e5e7eb;
+            font-size: 15px;
+        }
+
+        input:focus {
+            border-color: #60a5fa;
+        }
+
+        button {
+            width: 100%;
+            margin-top: 25px;
+            padding: 13px;
+            border: 0;
+            border-radius: 8px;
+            background: #2563eb;
+            color: white;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+
+        #message {
+            margin-top: 16px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .footer {
+            margin-top: 25px;
+            text-align: center;
+            color: #64748b;
+            font-size: 12px;
+        }
+    </style>
+</head>
+
+<body>
+    <main class="login-card">
+        <div class="brand">SHADOW PROMPT DETECTOR</div>
+        <h1>Admin Login</h1>
+        <p class="subtitle">
+            Sign in to access the security dashboard and activity reports.
+        </p>
+
+        <form id="loginForm">
+            <label for="username">Username</label>
+            <input
+                id="username"
+                name="username"
+                type="text"
+                autocomplete="username"
+                required
+            >
+
+            <label for="password">Password</label>
+            <input
+                id="password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required
+            >
+
+            <button id="loginButton" type="submit">Sign In</button>
+            <div id="message" role="status" aria-live="polite"></div>
+        </form>
+
+<a href="admin_registration.html"
+   style="display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          margin-top: 16px;
+          padding: 13px;
+          border: 1px solid #60a5fa;
+          border-radius: 8px;
+          color: #60a5fa;
+          text-decoration: none;
+          font-size: 15px;
+          font-weight: bold;">
+
+    <svg width="20" height="20"
+         viewBox="0 0 24 24"
+         fill="none"
+         stroke="currentColor"
+         stroke-width="2"
+         stroke-linecap="round"
+         stroke-linejoin="round"
+         aria-hidden="true">
+
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M2 21v-2a7 7 0 0 1 14 0v2"/>
+        <path d="M19 8v6M16 11h6"/>
+
+    </svg>
+
+    Register New Admin
+</a>
+        <div class="footer">
+            Authorized administrators only
+        </div>
+    </main>
+
+    <script>
+        const form = document.getElementById("loginForm");
+        const button = document.getElementById("loginButton");
+        const message = document.getElementById("message");
+
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+
+            button.disabled = true;
+            message.textContent = "Signing in...";
+            message.style.color = "#94a3b8";
+
+            try {
+                const response = await fetch("/admin/login", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        username: document.getElementById("username").value,
+                        password: document.getElementById("password").value
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        response.status === 401
+                            ? "Incorrect username or password."
+                            : (data.detail || "Login failed.")
+                    );
+                }
+
+                if (!data.access_token) {
+                    throw new Error("The server did not return an access token.");
+                }
+
+                sessionStorage.setItem("admin_token", data.access_token);
+                window.location.href = "/dashboard";
+
+            } catch (error) {
+                message.textContent = error.message;
+                message.style.color = "#f87171";
+            } finally {
+                button.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>

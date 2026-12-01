@@ -1,40 +1,39 @@
-from backend.hybrid_detection import analyze_text
-from detection.policy_mapping import decide_from_hybrid
+from detection.output import analyze_prompt
 
 
 def test_active_email_policy():
-    hybrid_result = analyze_text("My email is test@gmail.com")
-    result = decide_from_hybrid(hybrid_result)
+    result = analyze_prompt("My email is test@gmail.com")
 
-    assert result["classification"] == "Sensitive"
-    assert result["action"] == "Block"
-    assert result["source"] == "hybrid"
+    assert result["status"] == "Detected"
+    assert len(result["detections"]) == 1
+    assert result["detections"][0]["rule_id"] == "R001"
+    assert result["detections"][0]["category"] == "Email"
 
 
 def test_active_id_policy():
-    hybrid_result = analyze_text("My ID is 1234567890")
-    result = decide_from_hybrid(hybrid_result)
+    result = analyze_prompt("My ID is 1234567890")
 
-    assert result["classification"] == "Sensitive"
-    assert result["action"] == "Block"
-    assert result["source"] == "hybrid"
+    assert result["status"] == "Detected"
+    assert len(result["detections"]) == 1
+    assert result["detections"][0]["rule_id"] == "R003"
+    assert result["detections"][0]["category"] == "ID"
 
 
 def test_normal_prompt():
-    hybrid_result = analyze_text("What is the weather today?")
-    result = decide_from_hybrid(hybrid_result)
+    result = analyze_prompt("What is the weather today?")
 
-    assert result["classification"] == "Not Sensitive"
-    assert result["action"] == "Allow"
-    assert result["source"] == "hybrid"
+    assert result["status"] == "Normal"
+    assert result["detections"] == []
 
 
 def test_multiple_active_policies():
-    text = "My email is test@gmail.com and my ID is 1234567890"
+    result = analyze_prompt(
+        "My email is test@gmail.com and my ID is 1234567890"
+    )
 
-    hybrid_result = analyze_text(text)
-    result = decide_from_hybrid(hybrid_result)
+    assert result["status"] == "Detected"
 
-    assert result["classification"] == "Sensitive"
-    assert result["action"] == "Block"
-    assert result["source"] == "hybrid"
+    rule_ids = [detection["rule_id"] for detection in result["detections"]]
+
+    assert "R001" in rule_ids
+    assert "R003" in rule_ids

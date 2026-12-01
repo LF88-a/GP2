@@ -58,6 +58,14 @@ function updatePrompt(element) {
 
     const text = getText(element);
 
+if (text !== approvedPrompt) {
+    sanitizedPromptReady = false;
+    approvedPrompt = null;
+}
+
+if (text) {
+    latestPrompt = text;
+}
     if (text) {
         latestPrompt = text;
     }
@@ -128,14 +136,11 @@ async function encryptFileForBackend(file) {
 // =====================================================
 
 async function sendToBackend(payload) {
-
-    try {
-
-        const response = await fetch(
-            BACKEND_URL,
+    return new Promise((resolve, reject) => {
+        chrome.runtime.sendMessage(
             {
                 type: "ANALYZE_PROMPT",
-                payload: encryptedPayload
+                payload: payload
             },
             (response) => {
                 if (chrome.runtime.lastError) {
@@ -152,54 +157,11 @@ async function sendToBackend(payload) {
                     return;
                 }
 
-<<<<<<< Updated upstream
-                body: JSON.stringify(payload)
-            }
-        );
-
-
-        if (!response.ok) {
-
-            throw new Error(
-                `Backend returned HTTP ${response.status}`
-            );
-        }
-
-
-        const result =
-            await response.json();
-
-
-        console.log(
-            "Backend response:",
-            result
-        );
-
-
-        console.log(
-            "Classification:",
-            result.classification
-        );
-
-
-        return result;
-
-    } catch (error) {
-
-        console.error(
-            "Backend request failed:",
-            error
-        );
-
-        return null;
-    }
-=======
-                console.log("Classification:", response.result.classification);
+                console.log("Backend result:", response.result);
                 resolve(response.result);
             }
         );
     });
->>>>>>> Stashed changes
 }
 
 
@@ -512,45 +474,274 @@ document.addEventListener(
 // Detect Enter / Send
 // =====================================================
 
+
+ // =====================================================
+ // Detect Enter / Send
+ // =====================================================
+
+let promptAnalysisInProgress = false;
+let sanitizedPromptReady = false;
+let approvedPrompt = null;
+let approvedFiles = [];
+function attachmentsMatch() {
+    return selectedFiles.length === approvedFiles.length &&
+        selectedFiles.every((file, index) =>
+            file === approvedFiles[index]
+        );
+}
+async function analyzeAndSanitize(input) {
+    if (promptAnalysisInProgress) return;
+
+    sanitizedPromptReady = false;
+    approvedPrompt = null;
+    const originalText = (
+        input.value ??
+        input.innerText ??
+        input.textContent ??
+        ""
+    ).trim();
+
+        if (!originalText && selectedFiles.length === 0) return;
+
+   const filesToAnalyze = [...selectedFiles];
+        promptAnalysisInProgress = true;
+
+    try {
+        let result;
+
+        if (originalText && filesToAnalyze.length > 0) {
+    const encryptedPrompt =
+        await encryptPromptForBackend(originalText);
+
+    if (!encryptedPrompt) {
+        throw new Error("Prompt encryption failed");
+    }
+
+    for (const file of filesToAnalyze) {
+        const encryptedFile =
+            await encryptFileForBackend(file);
+
+        if (!encryptedFile) {
+            throw new Error("File encryption failed");
+        }
+
+        result = await sendToBackend({
+            type: "prompt_with_file",
+            encrypted_key: encryptedPrompt.encrypted_key,
+            iv: encryptedPrompt.iv,
+            encrypted_prompt: encryptedPrompt.encrypted_prompt,
+            file: encryptedFile
+        });
+
+        if (!result || result.status !== "success") {
+            throw new Error("Combined analysis failed");
+        }
+
+        if (result.decision === "Block") {
+            alert("Sensitive information detected. Your message was blocked.");
+            return;
+        }
+
+        if (result.decision !== "Allow") {
+            throw new Error("Invalid security decision");
+        }
+    }
+} else if (!originalText && selectedFiles.length > 0) {
+
+            for (const file of filesToAnalyze) {
+                const encryptedFile =
+                    await encryptFileForBackend(file);
+
+                if (!encryptedFile) {
+                    throw new Error("File encryption failed");
+                }
+
+                result = await sendToBackend({
+                    type: "file",
+                    ...encryptedFile
+                });
+
+               if (!result || result.status !== "success") {
+    throw new Error("File analysis failed");
+}
+
+if (result.decision === "Block") {
+    alert("Sensitive information detected. Your file was blocked.");
+    return;
+}
+
+if (result.decision !== "Allow") {
+    throw new Error("Invalid security decision");
+}
+
+            }
+        } else {
+            const encryptedPrompt =
+                await encryptPromptForBackend(originalText);
+
+            if (!encryptedPrompt) {
+                throw new Error("Prompt encryption failed");
+            }
+
+            result = await sendToBackend({
+                type: "prompt",
+                encrypted_key: encryptedPrompt.encrypted_key,
+                iv: encryptedPrompt.iv,
+                encrypted_prompt: encryptedPrompt.encrypted_prompt
+            });
+        }
+
+        if (!result || result.status !== "success") {
+            throw new Error("Backend analysis failed");
+        }
+
+            const decision = result.decision;
+
+        if (decision === "Block") {
+            sanitizedPromptReady = false;
+            alert("Sensitive information detected. Your message was blocked.");
+            return;
+        }
+
+        if (decision !== "Allow") {
+            throw new Error("Invalid security decision");
+        }
+
+        latestPrompt = originalText;
+        approvedPrompt = originalText;
+        approvedFiles = [...filesToAnalyze];
+        sanitizedPromptReady = true;
+
+        console.log("Safe prompt approved. Click Send again to submit.");
+
+    } catch (error) {
+        sanitizedPromptReady = false;
+
+        console.error("Prompt blocked: analysis failed.", error);
+
+        alert("Prompt blocked: Security analysis failed. Your text was kept. Please try again.");
+
+    } finally {
+        promptAnalysisInProgress = false;
+    }
+}
+
+
+
+// Intercept Enter and prepare sanitized text first.
 document.addEventListener(
     "keydown",
     function (event) {
-
         if (
-            event.key === "Enter" &&
-            !event.shiftKey
+            event.key !== "Enter" ||
+            event.shiftKey ||
+            event.isComposing
         ) {
-
-            const text =
-                getText(event.target) ||
-                latestPrompt;
-
-
-            if (text) {
-
-                console.log(
-                    "Send detected. Starting background analysis..."
-                );
-
-
-                // IMPORTANT:
-                // Do NOT await this function.
-                // ChatGPT can continue sending the message.
-                processPrompt(text)
-                    .catch(error => {
-
-                        console.error(
-                            "Prompt processing failed:",
-                            error
-                        );
-
-                    });
-            }
+            return;
         }
 
+        const input = event.target.closest(
+            'textarea, [contenteditable="true"]'
+        );
+
+        if (!input) return;
+        const currentText = getText(input);
+
+if (
+    sanitizedPromptReady &&
+    approvedPrompt !== null &&
+    currentText === approvedPrompt &&
+    attachmentsMatch()
+) {
+    sanitizedPromptReady = false;
+    approvedPrompt = null;
+    approvedFiles = [];
+    return;
+}
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+       
+
+        sanitizedPromptReady = false;
+        analyzeAndSanitize(input);
     },
     true
 );
+
+
+// Intercept the ChatGPT send button and sanitize before allowing send.
+document.addEventListener(
+    "click",
+    function (event) {
+        const button = event.target.closest(
+            'button, [role="button"]'
+        );
+
+        if (!button) return;
+
+        const label = (
+            button.getAttribute("aria-label") || ""
+        ).toLowerCase();
+
+        const testId = (
+            button.getAttribute("data-testid") || ""
+        ).toLowerCase();
+
+        const title = (
+            button.getAttribute("title") || ""
+        ).toLowerCase();
+
+        const input = document.querySelector(
+            'textarea, [contenteditable="true"]'
+        );
+
+        if (!input) return;
+
+        const form = input.closest("form");
+
+        const isSendButton =
+            label.includes("send") ||
+            testId.includes("send-button") ||
+            title.includes("send") ||
+            (
+                button.tagName === "BUTTON" &&
+                button.type === "submit" &&
+                form !== null &&
+                button.closest("form") === form
+            );
+
+        if (!isSendButton) return;
+
+       
+        // Allow sending only after sanitization succeeds.
+const currentText = getText(input);
+
+if (
+    sanitizedPromptReady &&
+    approvedPrompt !== null &&
+currentText === approvedPrompt &&
+attachmentsMatch()
+
+) {
+    sanitizedPromptReady = false;
+    approvedPrompt = null;
+    approvedFiles = [];
+    return;
+}
+
+        // Stop the send action until analysis finishes.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (promptAnalysisInProgress) return;
+
+        analyzeAndSanitize(input);
+    },
+    true
+);
+
 
 
 // =====================================================
