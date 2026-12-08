@@ -1,37 +1,143 @@
-console.log("Shadow Prompt Detector: Extension is active!");
-console.log("CONTENT SCRIPT RUNTIME:", typeof chrome.runtime);
-console.log("SEND MESSAGE:", typeof chrome.runtime.sendMessage);
+﻿console.log("Shadow Prompt Detector: Extension is active!");
+
 const adapter = chatgptAdapter;
-
-console.log("Active site adapter:", adapter.name);
-
-let latestPrompt = "";
-
-let selectedFiles = [];
-
-
-// =====================================================
-// Backend
-// =====================================================
-
 const BACKEND_URL = "http://127.0.0.1:8000/analyze";
 
+let latestPrompt = "";
+let pendingFiles = [];
+let analysisInProgress = false;
+let replayButton = null;
+let bypassNextSubmit = false;
+
+let attachmentResetRequired = false;
+let blockedFileNames = [];
 
 // =====================================================
-// Get text from input
+// User notification
+// =====================================================
+
+function notifyUser(message, type = "info") {
+    let toast = document.getElementById(
+        "shadow-prompt-detector-toast"
+    );
+
+    if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "shadow-prompt-detector-toast";
+
+        Object.assign(toast.style, {
+            position: "fixed",
+            top: "20px",
+            right: "20px",
+            zIndex: "2147483647",
+            width: "340px",
+            maxWidth: "calc(100vw - 32px)",
+            padding: "16px",
+            borderRadius: "14px",
+            background: "#0f1b33",
+            color: "#f8fafc",
+            border: "1px solid #334b70",
+            fontFamily: "Arial, sans-serif",
+            fontSize: "14px",
+            lineHeight: "1.6",
+            boxShadow: "0 10px 35px rgba(0,0,0,0.35)",
+            display: "none",
+            boxSizing: "border-box"
+        });
+
+        document.documentElement.appendChild(toast);
+    }
+
+    const styles = {
+        info: {
+            icon: "🛡️",
+            title: "Shadow Prompt Detector",
+            color: "#60a5fa",
+            border: "#2563a6"
+        },
+        success: {
+            icon: "🛡️",
+            title: "Message Allowed",
+            color: "#4ade80",
+            border: "#16805d"
+        },
+        error: {
+            icon: "🛡️",
+            title: "Security Alert",
+            color: "#fb7185",
+            border: "#be334b"
+        }
+    };
+
+    const current = styles[type] || styles.info;
+
+    toast.style.borderColor = current.border;
+    toast.replaceChildren();
+
+    const header = document.createElement("div");
+
+    Object.assign(header.style, {
+        display: "flex",
+        alignItems: "center",
+        gap: "10px",
+        marginBottom: "8px"
+    });
+
+    const icon = document.createElement("span");
+    icon.textContent = current.icon;
+
+    Object.assign(icon.style, {
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: "30px",
+        height: "30px",
+        flexShrink: "0",
+        borderRadius: "50%",
+        background: "#1b2b48",
+        color: current.color,
+        fontSize: "20px",
+        fontWeight: "bold"
+    });
+
+    const title = document.createElement("strong");
+    title.textContent = current.title;
+    title.style.color = current.color;
+
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "×";
+    close.setAttribute("aria-label", "Close notification");
+
+    Object.assign(close.style, {
+        marginLeft: "auto",
+        background: "transparent",
+        color: "#cbd5e1",
+        border: "none",
+        fontSize: "22px",
+        cursor: "pointer"
+    });
+
+    close.addEventListener("click", () => {
+        toast.style.display = "none";
+    });
+
+    header.append(icon, title, close);
+
+    const body = document.createElement("div");
+    body.textContent = message;
+    body.style.color = "#dbeafe";
+
+    toast.append(header, body);
+    toast.style.display = "block";
+}
+
+// =====================================================
+// Prompt helpers
 // =====================================================
 
 function getText(element) {
-
     if (!element) return "";
-
-    // Do NOT treat file inputs as prompts
-    if (
-        element instanceof HTMLInputElement &&
-        element.type === "file"
-    ) {
-        return "";
-    }
 
     return (
         element.value ||
@@ -41,837 +147,673 @@ function getText(element) {
     ).trim();
 }
 
+function isPromptEditor(element) {
+    return element instanceof HTMLElement &&
+        element.matches("textarea, [contenteditable='true']");
+}
 
-// =====================================================
-// Update latest prompt
-// =====================================================
+function getCurrentPrompt() {
+    const input = adapter.getPromptInput();
+    return getText(input) || latestPrompt;
+}
 
-function updatePrompt(element) {
+function getSendButton(source) {
+    const selectors = [
+        'button[data-testid="send-button"]',
+        'button[aria-label="Send prompt"]',
+        'button[aria-label="Send message"]',
+        'form button[type="submit"]'
+    ];
 
-    // Ignore file inputs
-    if (
-        element instanceof HTMLInputElement &&
-        element.type === "file"
-    ) {
-        return;
+    const form = source?.closest?.("form");
+
+    if (form) {
+        for (const selector of selectors) {
+            const button = form.querySelector(selector);
+            if (button && !button.disabled) return button;
+        }
     }
 
-    const text = getText(element);
-
-if (text !== approvedPrompt) {
-    sanitizedPromptReady = false;
-    approvedPrompt = null;
-}
-
-if (text) {
-    latestPrompt = text;
-}
-    if (text) {
-        latestPrompt = text;
+    for (const selector of selectors) {
+        const button = document.querySelector(selector);
+        if (button && !button.disabled) return button;
     }
+
+    return null;
 }
 
+function isSendButton(button) {
+    if (!(button instanceof HTMLButtonElement)) return false;
 
-// =====================================================
-// Encrypt Prompt
-// =====================================================
-
-async function encryptPromptForBackend(prompt) {
-
-    try {
-
-        const encryptedPayload =
-            await encryptPrompt(prompt);
-
-        console.log(
-            "Prompt encrypted successfully!"
-        );
-
-        return encryptedPayload;
-
-    } catch (error) {
-
-        console.error(
-            "Prompt encryption failed:",
-            error
-        );
-
-        return null;
-    }
+    return button.matches(
+        'button[data-testid="send-button"], ' +
+        'button[aria-label="Send prompt"], ' +
+        'button[aria-label="Send message"]'
+    );
 }
 
-
 // =====================================================
-// Encrypt File
-// =====================================================
-
-async function encryptFileForBackend(file) {
-
-    try {
-
-        const encryptedPayload =
-            await encryptFile(file);
-
-        console.log(
-            "File encrypted successfully:",
-            file.name
-        );
-
-        return encryptedPayload;
-
-    } catch (error) {
-
-        console.error(
-            "File encryption failed:",
-            error
-        );
-
-        return null;
-    }
-}
-
-
-// =====================================================
-// Send Data to Backend
+// Attachment state
 // =====================================================
 
-async function sendToBackend(payload) {
-    return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage(
-            {
-                type: "ANALYZE_PROMPT",
-                payload: payload
-            },
-            (response) => {
-                if (chrome.runtime.lastError) {
-                    reject(new Error(chrome.runtime.lastError.message));
-                    return;
-                }
+function setPendingFiles(files, source = "unknown") {
+    pendingFiles = Array.from(files || []);
 
-                if (!response || !response.success) {
-                    reject(
-                        new Error(
-                            response?.error || "Backend request failed"
-                        )
-                    );
-                    return;
-                }
-
-                console.log("Backend result:", response.result);
-                resolve(response.result);
-            }
-        );
+    console.log("Current tracked files:", {
+        source,
+        files: pendingFiles.map(file => file.name)
     });
 }
 
+function clearPendingFiles(reason) {
+    pendingFiles = [];
+    console.log("Cleared tracked files:", reason);
+}
 
-// =====================================================
-// Process Prompt
-// =====================================================
+function resetAttachmentLock(reason) {
+    attachmentResetRequired = false;
+    blockedFileNames = [];
+    clearPendingFiles(reason);
 
-async function processPrompt(prompt) {
+    console.log("Attachment reset confirmed:", reason);
+}
 
-    if (!prompt) return;
+function lockAfterFileBlock(files, reason) {
+    const names = Array.from(files || [])
+        .map(file => file?.name)
+        .filter(Boolean);
 
+    clearPendingFiles(reason);
 
-    // -------------------------------------------------
-    // Take a snapshot of selected files
-    // -------------------------------------------------
-
-    const filesToProcess =
-        [...selectedFiles];
-
-
-    // Clear immediately
-    // so the next prompt does not reuse old files.
-    selectedFiles = [];
-
-
-    console.log(
-        "Prompt captured:",
-        prompt
-    );
-
-
-    console.log(
-        "Files attached to this prompt:",
-        filesToProcess.map(
-            file => file.name
-        )
-    );
-
-
-    // =================================================
-    // Encrypt Prompt
-    // =================================================
-
-    const encryptedPrompt =
-        await encryptPromptForBackend(prompt);
-
-
-    if (!encryptedPrompt) {
+    if (names.length > 0) {
+        attachmentResetRequired = true;
+        blockedFileNames = [...new Set(names)];
 
         console.warn(
-            "Prompt was not sent because encryption failed."
+            "Attachment removal is required before retrying:",
+            blockedFileNames
         );
-
-        return;
-    }
-
-
-    // =================================================
-    // Prompt Only
-    // =================================================
-
-    if (filesToProcess.length === 0) {
-
-        const payload = {
-
-            type: "prompt",
-
-            encrypted_key:
-                encryptedPrompt.encrypted_key,
-
-            iv:
-                encryptedPrompt.iv,
-
-            encrypted_prompt:
-                encryptedPrompt.encrypted_prompt
-        };
-
-
-        console.log(
-            "Sending Prompt Only"
-        );
-
-
-        // -------------------------------------------------
-        // IMPORTANT:
-        // Do NOT wait for Backend response.
-        // Analysis runs in background.
-        // -------------------------------------------------
-
-        sendToBackend(payload)
-            .then(result => {
-
-                if (result) {
-
-                    console.log(
-                        "Prompt analysis completed.",
-                        result
-                    );
-                }
-
-            })
-            .catch(error => {
-
-                console.error(
-                    "Background prompt analysis failed:",
-                    error
-                );
-
-            });
-
-
-        return;
-    }
-
-
-    // =================================================
-    // Prompt + File
-    // =================================================
-
-    for (const file of filesToProcess) {
-
-        const encryptedFile =
-            await encryptFileForBackend(file);
-
-
-        if (!encryptedFile) {
-
-            console.warn(
-                "File was not sent because encryption failed:",
-                file.name
-            );
-
-            continue;
-        }
-
-
-        const payload = {
-
-            type: "prompt_with_file",
-
-            encrypted_key:
-                encryptedPrompt.encrypted_key,
-
-            iv:
-                encryptedPrompt.iv,
-
-            encrypted_prompt:
-                encryptedPrompt.encrypted_prompt,
-
-            file: {
-
-                filename:
-                    encryptedFile.filename,
-
-                mime_type:
-                    encryptedFile.mime_type,
-
-                size:
-                    encryptedFile.size,
-
-                encrypted_key:
-                    encryptedFile.encrypted_key,
-
-                iv:
-                    encryptedFile.iv,
-
-                encrypted_file:
-                    encryptedFile.encrypted_file
-            }
-        };
-
-
-        console.log(
-            "Sending Prompt + File:",
-            file.name
-        );
-
-
-        console.log(
-            "Payload type:",
-            payload.type
-        );
-
-
-        // -------------------------------------------------
-        // IMPORTANT:
-        // Do NOT wait for Backend response.
-        // Analysis runs in background.
-        // -------------------------------------------------
-
-        sendToBackend(payload)
-            .then(result => {
-
-                if (result) {
-
-                    console.log(
-                        "Prompt + File analysis completed.",
-                        result
-                    );
-                }
-
-            })
-            .catch(error => {
-
-                console.error(
-                    "Background prompt + file analysis failed:",
-                    error
-                );
-
-            });
     }
 }
 
+// Find whether a button is associated with a blocked file.
+// ChatGPT's attachment remove button may have no useful label.
+function getBlockedAttachmentContainer(button) {
+    if (!(button instanceof HTMLButtonElement)) return null;
+
+    let current = button;
+
+    for (let level = 0; current && level < 7; level++) {
+        const text = current.textContent || "";
+
+        const containsBlockedName = blockedFileNames.some(name =>
+            name && text.includes(name)
+        );
+
+        if (containsBlockedName) {
+            return current;
+        }
+
+        current = current.parentElement;
+    }
+
+    return null;
+}
+
+function isAttachmentRemoveControl(button) {
+    if (!(button instanceof HTMLButtonElement)) return false;
+
+    const label = [
+        button.getAttribute("aria-label"),
+        button.getAttribute("title"),
+        button.getAttribute("data-testid")
+    ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+    const looksLikeRemove =
+        /remove|delete|discard|close|إزالة|حذف|مسح|إغلاق/.test(label);
+
+    // Best case: the button explicitly identifies itself as removal.
+    if (looksLikeRemove) {
+        return true;
+    }
+
+    // Fallback: the button belongs to the attachment container
+    // that contains the exact blocked filename.
+    return Boolean(getBlockedAttachmentContainer(button));
+}
 
 // =====================================================
-// Process File Only
+// Encryption
 // =====================================================
 
-async function processFile(file) {
+async function encryptPromptForBackend(prompt) {
+    const encrypted = await encryptPrompt(prompt);
 
-    if (!file) return;
+    return {
+        type: "prompt",
+        ...encrypted
+    };
+}
 
-
-    console.log(
-        "File captured:",
-        file.name
-    );
-
-
-    console.log(
-        "File type:",
-        file.type
-    );
-
-
-    console.log(
-        "File size:",
-        file.size
-    );
-
+async function encryptFileForBackend(file) {
+    const encrypted = await encryptFile(file);
 
     const encryptedFile =
-        await encryptFileForBackend(file);
-
+        encrypted.encrypted_file ??
+        encrypted.encrypted_content ??
+        encrypted.ciphertext;
 
     if (!encryptedFile) {
-
-        console.warn(
-            "File was not sent because encryption failed."
+        throw new Error(
+            "File encryption did not return encrypted content."
         );
-
-        return;
     }
 
-
-    const payload = {
-
-        type: "file",
-
-        ...encryptedFile
+    return {
+        filename: file.name,
+        mime_type: file.type || "application/octet-stream",
+        size: file.size,
+        encrypted_key: encrypted.encrypted_key,
+        iv: encrypted.iv,
+        encrypted_file: encryptedFile
     };
-
-
-    console.log(
-        "Sending encrypted file to Backend:",
-        file.name
-    );
-
-
-    // Background analysis
-    sendToBackend(payload)
-        .then(result => {
-
-            if (result) {
-
-                console.log(
-                    "File analysis completed.",
-                    result
-                );
-            }
-
-        })
-        .catch(error => {
-
-            console.error(
-                "Background file analysis failed:",
-                error
-            );
-
-        });
 }
 
-
 // =====================================================
-// Detect Typing
-// =====================================================
-
-document.addEventListener(
-    "input",
-    function (event) {
-
-        updatePrompt(event.target);
-
-    },
-    true
-);
-
-
-// =====================================================
-// Detect Enter / Send
+// Backend request
 // =====================================================
 
+async function sendToBackend(payload) {
+    console.log("Sending analysis request:", {
+        type: payload.type,
+        topLevelKeys: Object.keys(payload),
+        filename: payload.filename || payload.file?.filename || null,
+        mime_type: payload.mime_type || payload.file?.mime_type || null,
+        fileKeys: payload.file ? Object.keys(payload.file) : []
+    });
 
- // =====================================================
- // Detect Enter / Send
- // =====================================================
+    const response = await fetch(BACKEND_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+    });
 
-let promptAnalysisInProgress = false;
-let sanitizedPromptReady = false;
-let approvedPrompt = null;
-let approvedFiles = [];
-function attachmentsMatch() {
-    return selectedFiles.length === approvedFiles.length &&
-        selectedFiles.every((file, index) =>
-            file === approvedFiles[index]
-        );
-}
-async function analyzeAndSanitize(input) {
-    if (promptAnalysisInProgress) return;
-
-    sanitizedPromptReady = false;
-    approvedPrompt = null;
-    const originalText = (
-        input.value ??
-        input.innerText ??
-        input.textContent ??
-        ""
-    ).trim();
-
-        if (!originalText && selectedFiles.length === 0) return;
-
-   const filesToAnalyze = [...selectedFiles];
-        promptAnalysisInProgress = true;
+    const responseText = await response.text();
+    let result;
 
     try {
-        let result;
-
-        if (originalText && filesToAnalyze.length > 0) {
-    const encryptedPrompt =
-        await encryptPromptForBackend(originalText);
-
-    if (!encryptedPrompt) {
-        throw new Error("Prompt encryption failed");
+        result = JSON.parse(responseText);
+    } catch {
+        console.error("Backend returned invalid JSON:", responseText);
+        throw new Error("Backend response is not valid JSON.");
     }
 
-    for (const file of filesToAnalyze) {
+    console.log("Backend HTTP status:", response.status);
+    console.log("Backend response:", result);
+
+    if (response.status === 422) {
+        console.error(
+            "422 validation details:",
+            JSON.stringify(result?.detail ?? result, null, 2)
+        );
+
+        console.error(
+            "422 request structure:",
+            JSON.stringify({
+                type: payload.type,
+                topLevelKeys: Object.keys(payload),
+                fileKeys: payload.file ? Object.keys(payload.file) : [],
+                filename: payload.filename || payload.file?.filename || null,
+                mime_type: payload.mime_type || payload.file?.mime_type || null
+            }, null, 2)
+        );
+    }
+
+    if (!response.ok) {
+        throw new Error(`Backend returned HTTP ${response.status}`);
+    }
+
+    return result;
+}
+
+// =====================================================
+// Analyze current submission
+// =====================================================
+
+async function analyzeSubmission(prompt, files) {
+    const cleanPrompt = String(prompt || "").trim();
+    const currentFiles = Array.from(files || []);
+
+    if (!cleanPrompt && currentFiles.length === 0) {
+        throw new Error("No prompt or file to analyze.");
+    }
+
+    if (currentFiles.length > 1) {
+        throw new Error("Multiple attachments are not supported.");
+    }
+
+    if (cleanPrompt && currentFiles.length === 1) {
+        const encryptedPrompt =
+            await encryptPromptForBackend(cleanPrompt);
+
         const encryptedFile =
-            await encryptFileForBackend(file);
+            await encryptFileForBackend(currentFiles[0]);
 
-        if (!encryptedFile) {
-            throw new Error("File encryption failed");
-        }
-
-        result = await sendToBackend({
+        return sendToBackend({
             type: "prompt_with_file",
             encrypted_key: encryptedPrompt.encrypted_key,
             iv: encryptedPrompt.iv,
             encrypted_prompt: encryptedPrompt.encrypted_prompt,
             file: encryptedFile
         });
-
-        if (!result || result.status !== "success") {
-            throw new Error("Combined analysis failed");
-        }
-
-        if (result.decision === "Block") {
-            alert("Sensitive information detected. Your message was blocked.");
-            return;
-        }
-
-        if (result.decision !== "Allow") {
-            throw new Error("Invalid security decision");
-        }
     }
-} else if (!originalText && selectedFiles.length > 0) {
 
-            for (const file of filesToAnalyze) {
-                const encryptedFile =
-                    await encryptFileForBackend(file);
+    if (cleanPrompt) {
+        const payload =
+            await encryptPromptForBackend(cleanPrompt);
 
-                if (!encryptedFile) {
-                    throw new Error("File encryption failed");
-                }
+        return sendToBackend(payload);
+    }
 
-                result = await sendToBackend({
-                    type: "file",
-                    ...encryptedFile
-                });
+    const encryptedFile =
+        await encryptFileForBackend(currentFiles[0]);
 
-               if (!result || result.status !== "success") {
-    throw new Error("File analysis failed");
+    return sendToBackend({
+        type: "file",
+        ...encryptedFile
+    });
 }
 
-if (result.decision === "Block") {
-    alert("Sensitive information detected. Your file was blocked.");
-    return;
-}
+// =====================================================
+// Enforce security policy
+// =====================================================
 
-if (result.decision !== "Allow") {
-    throw new Error("Invalid security decision");
-}
+async function enforcePolicy(prompt, files, button) {
+    if (analysisInProgress) {
+        notifyUser(
+            "Your message is being scanned. Please wait.",
+            "info"
+        );
+        return;
+    }
 
-            }
-        } else {
-            const encryptedPrompt =
-                await encryptPromptForBackend(originalText);
+    if (attachmentResetRequired) {
+        notifyUser(
+            "Please remove the blocked attachment from the conversation before trying again.",
+            "error"
+        );
+        return;
+    }
 
-            if (!encryptedPrompt) {
-                throw new Error("Prompt encryption failed");
-            }
+    analysisInProgress = true;
 
-            result = await sendToBackend({
-                type: "prompt",
-                encrypted_key: encryptedPrompt.encrypted_key,
-                iv: encryptedPrompt.iv,
-                encrypted_prompt: encryptedPrompt.encrypted_prompt
-            });
-        }
+    const filesForThisAttempt = Array.from(files || []);
+    const promptForThisAttempt = String(prompt || "").trim();
 
-        if (!result || result.status !== "success") {
-            throw new Error("Backend analysis failed");
-        }
+    try {
+        notifyUser(
+            "Scanning your message before sending...",
+            "info"
+        );
 
-            const decision = result.decision;
+        const result = await analyzeSubmission(
+            promptForThisAttempt,
+            filesForThisAttempt
+        );
 
-        if (decision === "Block") {
-            sanitizedPromptReady = false;
-            alert("Sensitive information detected. Your message was blocked.");
+        console.log("Full analysis result:", result);
+
+        const status = String(result?.status ?? "")
+            .trim()
+            .toLowerCase();
+
+        const decision = String(
+            result?.decision ??
+            result?.policy_decision ??
+            result?.detection?.decision ??
+            ""
+        )
+            .trim()
+            .toLowerCase()
+            .replace(/[\s_-]+/g, "");
+
+        const classification = String(
+            result?.final_classification ??
+            result?.classification ??
+            result?.detection?.final_classification ??
+            result?.detection?.classification ??
+            ""
+        )
+            .trim()
+            .toLowerCase()
+            .replace(/[\s_-]+/g, "");
+
+        // Fail closed if analysis did not succeed.
+        if (status !== "success") {
+            console.warn(
+                "Submission blocked: analysis was unsuccessful.",
+                result
+            );
+
+            lockAfterFileBlock(
+                filesForThisAttempt,
+                "analysis returned an unsuccessful status"
+            );
+
+            notifyUser(
+                "Analysis failed. Sending was blocked for your protection.",
+                "error"
+            );
             return;
         }
 
-        if (decision !== "Allow") {
-            throw new Error("Invalid security decision");
+        let isAllowed = false;
+
+        if (decision === "allow") {
+            isAllowed = true;
+        } else if (
+            decision === "block" ||
+            decision === "warn"
+        ) {
+            isAllowed = false;
+        } else if (!decision) {
+            isAllowed = [
+                "normal",
+                "notsensitive"
+            ].includes(classification);
         }
 
-        latestPrompt = originalText;
-        approvedPrompt = originalText;
-        approvedFiles = [...filesToAnalyze];
-        sanitizedPromptReady = true;
+        if (!isAllowed) {
+            console.warn("Submission blocked by policy.", {
+                status,
+                decision,
+                classification,
+                result
+            });
 
-        console.log("Safe prompt approved. Click Send again to submit.");
+            lockAfterFileBlock(
+                filesForThisAttempt,
+                "submission blocked by policy"
+            );
+
+            notifyUser(
+                decision === "block" || decision === "warn"
+                    ? "Sending blocked by security policy."
+                    : "Sending blocked because the security result is unsafe or unclear.",
+                "error"
+            );
+            return;
+        }
+
+        if (
+            !button ||
+            !button.isConnected ||
+            button.disabled
+        ) {
+            lockAfterFileBlock(
+                filesForThisAttempt,
+                "send button unavailable"
+            );
+
+            notifyUser(
+                "Unable to find the Send button.",
+                "error"
+            );
+            return;
+        }
+
+        notifyUser(
+            "Your message passed the security check. Sending now.",
+            "success"
+        );
+
+        replayButton = button;
+        bypassNextSubmit = true;
+
+        button.click();
+
+        clearPendingFiles("submission allowed");
+        latestPrompt = "";
+
+        setTimeout(() => {
+            bypassNextSubmit = false;
+            replayButton = null;
+        }, 1000);
 
     } catch (error) {
-        sanitizedPromptReady = false;
+        console.error("Policy enforcement failed:", error);
 
-        console.error("Prompt blocked: analysis failed.", error);
+        lockAfterFileBlock(
+            filesForThisAttempt,
+            "analysis or connection failed"
+        );
 
-        alert("Prompt blocked: Security analysis failed. Your text was kept. Please try again.");
-
+        notifyUser(
+            "Analysis or connection failed. Sending was blocked for your protection.",
+            "error"
+        );
     } finally {
-        promptAnalysisInProgress = false;
+        analysisInProgress = false;
     }
 }
 
+// =====================================================
+// Capture typing
+// =====================================================
 
+document.addEventListener("input", event => {
+    if (!isPromptEditor(event.target)) return;
 
-// Intercept Enter and prepare sanitized text first.
-document.addEventListener(
-    "keydown",
-    function (event) {
+    latestPrompt = getText(event.target);
+}, true);
+
+// =====================================================
+// Track attachment removal — improved
+// =====================================================
+
+document.addEventListener("click", event => {
+    const target = event.target;
+
+    if (!(target instanceof Element)) return;
+
+    const button = target.closest("button");
+
+    if (!button) return;
+
+    if (attachmentResetRequired) {
+        const attachmentContainer =
+            getBlockedAttachmentContainer(button);
+
+        // Reset only when the clicked button belongs to the
+        // blocked file's container and appears to remove it.
         if (
-            event.key !== "Enter" ||
-            event.shiftKey ||
-            event.isComposing
+            attachmentContainer &&
+            isAttachmentRemoveControl(button)
         ) {
+            setTimeout(() => {
+                // Check the old container after ChatGPT updates the UI.
+                // If it still contains the blocked filename, keep the lock.
+                const oldContainerText =
+                    attachmentContainer.isConnected
+                        ? attachmentContainer.textContent || ""
+                        : "";
+
+                const blockedNameStillInOldContainer =
+                    blockedFileNames.some(name =>
+                        name && oldContainerText.includes(name)
+                    );
+
+                if (!blockedNameStillInOldContainer) {
+                    resetAttachmentLock(
+                        "blocked attachment removal detected"
+                    );
+
+                    notifyUser(
+                        "Attachment removed. You can try again.",
+                        "success"
+                    );
+                } else {
+                    console.log(
+                        "Blocked attachment is still present; lock remains active."
+                    );
+                }
+            }, 300);
+
             return;
         }
+    } else if (isAttachmentRemoveControl(button)) {
+        clearPendingFiles("attachment remove control clicked");
+    }
+}, true);
 
-        const input = event.target.closest(
-            'textarea, [contenteditable="true"]'
+// =====================================================
+// Intercept Enter
+// =====================================================
+
+document.addEventListener("keydown", event => {
+    if (
+        event.key !== "Enter" ||
+        event.shiftKey ||
+        event.isComposing ||
+        !isPromptEditor(event.target)
+    ) {
+        return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    const prompt = getText(event.target) || latestPrompt;
+    const button = getSendButton(event.target);
+
+    void enforcePolicy(prompt, [...pendingFiles], button);
+}, true);
+
+// =====================================================
+// Intercept Send button clicks
+// =====================================================
+
+document.addEventListener("click", event => {
+    const target = event.target;
+
+    if (!(target instanceof Element)) return;
+
+    const button = target.closest("button");
+
+    if (!button || !isSendButton(button)) return;
+
+    if (replayButton === button) {
+        replayButton = null;
+        return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    void enforcePolicy(
+        getCurrentPrompt(),
+        [...pendingFiles],
+        button
+    );
+}, true);
+
+// =====================================================
+// Intercept form submissions
+// =====================================================
+
+document.addEventListener("submit", event => {
+    if (bypassNextSubmit) return;
+
+    const form = event.target;
+
+    if (!(form instanceof HTMLFormElement)) return;
+
+    const editor = form.querySelector(
+        "textarea, [contenteditable='true']"
+    );
+
+    if (!editor) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    const prompt = getText(editor) || latestPrompt;
+    const button = getSendButton(editor);
+
+    void enforcePolicy(
+        prompt,
+        [...pendingFiles],
+        button
+    );
+}, true);
+
+// =====================================================
+// Track selected files
+// =====================================================
+
+document.addEventListener("change", event => {
+    const target = event.target;
+
+    if (
+        !(target instanceof HTMLInputElement) ||
+        target.type !== "file"
+    ) {
+        return;
+    }
+
+    const selectedFiles = Array.from(target.files || []);
+
+    if (attachmentResetRequired) {
+        notifyUser(
+            "Please remove the blocked attachment before selecting another file.",
+            "error"
         );
+        return;
+    }
 
-        if (!input) return;
-        const currentText = getText(input);
+    setPendingFiles(selectedFiles, "file input change");
+}, true);
 
-if (
-    sanitizedPromptReady &&
-    approvedPrompt !== null &&
-    currentText === approvedPrompt &&
-    attachmentsMatch()
-) {
-    sanitizedPromptReady = false;
-    approvedPrompt = null;
-    approvedFiles = [];
-    return;
-}
+// =====================================================
+// Track dragged-and-dropped files
+// =====================================================
 
-        event.preventDefault();
-        event.stopImmediatePropagation();
+document.addEventListener("drop", event => {
+    const target = event.target;
 
-       
+    if (!(target instanceof Element)) return;
 
-        sanitizedPromptReady = false;
-        analyzeAndSanitize(input);
-    },
-    true
-);
+    const isComposerArea = Boolean(
+        target.closest("form") ||
+        target.closest('[data-testid*="composer"]') ||
+        target.closest('[contenteditable="true"]') ||
+        target.closest("textarea")
+    );
 
+    if (!isComposerArea) return;
 
-// Intercept the ChatGPT send button and sanitize before allowing send.
-document.addEventListener(
-    "click",
-    function (event) {
-        const button = event.target.closest(
-            'button, [role="button"]'
+    const droppedFiles = Array.from(
+        event.dataTransfer?.files || []
+    );
+
+    if (droppedFiles.length === 0) return;
+
+    if (attachmentResetRequired) {
+        notifyUser(
+            "Please remove the blocked attachment before adding another file.",
+            "error"
         );
+        return;
+    }
 
-        if (!button) return;
-
-        const label = (
-            button.getAttribute("aria-label") || ""
-        ).toLowerCase();
-
-        const testId = (
-            button.getAttribute("data-testid") || ""
-        ).toLowerCase();
-
-        const title = (
-            button.getAttribute("title") || ""
-        ).toLowerCase();
-
-        const input = document.querySelector(
-            'textarea, [contenteditable="true"]'
-        );
-
-        if (!input) return;
-
-        const form = input.closest("form");
-
-        const isSendButton =
-            label.includes("send") ||
-            testId.includes("send-button") ||
-            title.includes("send") ||
-            (
-                button.tagName === "BUTTON" &&
-                button.type === "submit" &&
-                form !== null &&
-                button.closest("form") === form
-            );
-
-        if (!isSendButton) return;
-
-       
-        // Allow sending only after sanitization succeeds.
-const currentText = getText(input);
-
-if (
-    sanitizedPromptReady &&
-    approvedPrompt !== null &&
-currentText === approvedPrompt &&
-attachmentsMatch()
-
-) {
-    sanitizedPromptReady = false;
-    approvedPrompt = null;
-    approvedFiles = [];
-    return;
-}
-
-        // Stop the send action until analysis finishes.
-        event.preventDefault();
-        event.stopImmediatePropagation();
-
-        if (promptAnalysisInProgress) return;
-
-        analyzeAndSanitize(input);
-    },
-    true
-);
-
-
-
-// =====================================================
-// Detect File Selection
-// =====================================================
-
-document.addEventListener(
-    "change",
-    function (event) {
-
-        const target = event.target;
-
-
-        if (
-            target instanceof HTMLInputElement &&
-            target.type === "file"
-        ) {
-
-            const files =
-                target.files;
-
-
-            if (!files || files.length === 0) {
-                return;
-            }
-
-
-            for (const file of files) {
-
-                console.log(
-                    "File selected:",
-                    file.name
-                );
-
-
-                console.log(
-                    "File type:",
-                    file.type
-                );
-
-
-                console.log(
-                    "File size:",
-                    file.size
-                );
-
-
-                // Save file.
-                // Do NOT send it yet.
-                selectedFiles.push(file);
-            }
-
-
-            console.log(
-                "Selected files:",
-                selectedFiles.map(
-                    file => file.name
-                )
-            );
-        }
-
-    },
-    true
-);
-
-
-// =====================================================
-// Detect Drag & Drop Files
-// =====================================================
-
-document.addEventListener(
-    "drop",
-    function (event) {
-
-        const files =
-            event.dataTransfer?.files;
-
-
-        if (!files || files.length === 0) {
-            return;
-        }
-
-
-        for (const file of files) {
-
-            console.log(
-                "Dropped file:",
-                file.name
-            );
-
-
-            console.log(
-                "File type:",
-                file.type
-            );
-
-
-            console.log(
-                "File size:",
-                file.size
-            );
-
-
-            // Save file.
-            // Do NOT send it yet.
-            selectedFiles.push(file);
-        }
-
-
-        console.log(
-            "Selected files:",
-            selectedFiles.map(
-                file => file.name
-            )
-        );
-    },
-    true
-);
-
-
-// =====================================================
-// IMPORTANT:
-// No "submit" listener here.
-//
-// We removed it because it could cause the same
-// prompt to be processed twice:
-// keydown + submit.
-// =====================================================
-
+    setPendingFiles(droppedFiles, "composer drop");
+}, true);
 
 console.log(
-    "Prompt and File capture are ready!"
+    "Shadow Prompt Detector: Policy enforcement initialized."
 );
